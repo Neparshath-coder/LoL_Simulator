@@ -1,5 +1,5 @@
 import { createContext, createElement, useCallback, useContext, useEffect, useState, type ReactNode } from 'react';
-import type { Champion, Item } from '../types';
+import type { Champion, Item, RoleQuestData, RuneTree } from '../types';
 import { loadGameData } from './api';
 
 export interface GameData {
@@ -7,9 +7,16 @@ export interface GameData {
   version: string | null;
   champions: Champion[];
   items: Item[];
+  runeTrees: RuneTree[];
+  roleQuests: RoleQuestData;
   error: string | null;
   retry: () => void;
 }
+
+const EMPTY_QUESTS: RoleQuestData = {
+  midBonusPercent: null,
+  rewards: { top: [], jungle: [], mid: [], bot: [], support: [] },
+};
 
 const GameDataContext = createContext<GameData | null>(null);
 
@@ -17,7 +24,7 @@ const GameDataContext = createContext<GameData | null>(null);
 function useLoadGameData(): GameData {
   const [attempt, setAttempt] = useState(0);
   const [state, setState] = useState<Omit<GameData, 'retry'>>({
-    status: 'loading', version: null, champions: [], items: [], error: null,
+    status: 'loading', version: null, champions: [], items: [], runeTrees: [], roleQuests: EMPTY_QUESTS, error: null,
   });
 
   useEffect(() => {
@@ -26,7 +33,7 @@ function useLoadGameData(): GameData {
     loadGameData().then(
       (d) => {
         if (!cancelled) {
-          setState({ status: 'ready', version: d.version, champions: d.champions, items: d.items, error: null });
+          setState({ status: 'ready', version: d.version, champions: d.champions, items: d.items, runeTrees: d.runeTrees, roleQuests: d.roleQuests, error: null });
         }
       },
       (e: unknown) => {
@@ -47,7 +54,7 @@ export function GameDataProvider({ children }: { children: ReactNode }) {
   return createElement(GameDataContext.Provider, { value }, children);
 }
 
-/** `{ status, version, champions, items, error, retry }` */
+/** `{ status, version, champions, items, runeTrees, roleQuests, error, retry }` */
 export function useGameData(): GameData {
   const ctx = useContext(GameDataContext);
   if (!ctx) throw new Error('useGameData must be used inside <GameDataProvider>');

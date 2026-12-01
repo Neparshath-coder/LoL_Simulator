@@ -16,7 +16,7 @@ describe('levelFactor', () => {
   });
   it('clamps out-of-range levels', () => {
     expect(levelFactor(0)).toBe(0);
-    expect(levelFactor(99)).toBe(levelFactor(18));
+    expect(levelFactor(99)).toBe(levelFactor(20));
     expect(clampLevel(NaN)).toBe(1);
   });
 });

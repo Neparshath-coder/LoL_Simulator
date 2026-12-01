@@ -22,11 +22,11 @@ LoL_Simulator/
     ├── main.tsx              # React entry
     ├── App.tsx               # hash router (#/champions[/Id], #/items, #/build), nav, loading/error gate
     ├── styles.css            # single dark-friendly stylesheet
-    ├── types.ts              # shared types: StatBlock, Champion, Item (units documented there)
+    ├── types.ts              # shared types: StatBlock, Champion, Item, RuneTree, Rune, Role, RoleQuestData (units documented there)
     ├── data/
-    │   ├── api.ts            # fetch versions/champion/item JSON, image URLs, loadGameData()
-    │   ├── normalize.ts      # raw Data Dragon -> Champion/Item, item filtering + de-duplication
-    │   ├── cache.ts          # localStorage cache keyed by version (all access in try/catch)
+    │   ├── api.ts            # fetch versions/champion/item/runesReforged JSON, image + rune icon URLs, loadGameData()
+    │   ├── normalize.ts      # raw Data Dragon -> Champion/Item/RuneTree, item filtering + de-duplication, item roleLock, role quest data (normalizeRoleQuests)
+    │   ├── cache.ts          # localStorage cache keyed by version (all access in try/catch), isUsableSnapshot check
     │   └── useGameData.tsx   # <GameDataProvider> + useGameData() hook
     ├── engine/               # pure functions, no React / fetch; *.test.ts next to the code
     │   ├── stats.ts          # STAT_KEYS, emptyStats, addStats
@@ -36,9 +36,13 @@ LoL_Simulator/
     │   ├── goldValues.ts     # gold per stat (ordered pure + residual reference items), fallback report, gold efficiency
     │   ├── derived.ts        # effective HP, damage reduction, auto-attack DPS
     │   ├── moveSpeed.ts      # move speed soft caps
-    │   ├── build.ts          # calculateBuild(champion, level, items)
+    │   ├── runes.ts          # STAT_SHARDS constants, RunePage, shardStats, adaptiveType, selection helpers, validity, plainText
+    │   ├── runeText.ts       # rune longDesc -> plain coloured lines (tag -> stat colour kind), level ranges and AD/AP/health ratios resolved for the build
+    │   ├── roles.ts          # Role, ROLES, maxLevelForRole (Top quest: 20), canUseItem, rearrangeSlotsForRole, roleStats (Mid bonus AD/AP, Jungle MS), parseMidBonusPercent
+    │   ├── stacks.ts         # StackInputs (kills/assists/rune stacks), rune/item text parsers, champion passive constants, stackStats
+    │   ├── build.ts          # calculateBuild(champion, level, items, runePage?, stacks?, role?)
     │   └── fixtures.ts       # small hand-written test fixtures
-    ├── components/           # statMeta.ts (stat labels/formatting), ItemPicker, LevelSlider, Status, ErrorBoundary
+    ├── components/           # statMeta.ts (stat labels/formatting/colour kinds), ItemPicker, RolePicker, RunePagePicker, StacksPanel, LevelSlider, Status, ErrorBoundary
     └── pages/                # Champions, Items, BuildCalculator
 ```
 

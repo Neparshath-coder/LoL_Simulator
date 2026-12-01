@@ -1,5 +1,6 @@
-import type { Champion, Item } from '../types';
+import type { Champion, Item, Role, RoleQuestData, Rune, RuneTree } from '../types';
 import { mergeItemStats, parseDataDragonStats, parseDescriptionStats } from '../engine/itemParser';
+import { parseMidBonusPercent } from '../engine/roles';
 import { emptyStats } from '../engine/stats';
 
 /** Subset of the raw Data Dragon shapes we read. */
@@ -81,7 +82,34 @@ export function isBuyableOnSummonersRift(raw: RawItem): boolean {
   );
 }
 
-export function normalizeItem(id: string, raw: RawItem): Item {
+/**
+ * Detects which role's quest reward unlocks an item, from the item graph (no id lists):
+ * - Mid: built from a tier 2 boots item (tagged Boots, itself built from something) = tier 3 boots.
+ * - Support: World Atlas (buyable, GoldPer + Lane, no `from`) and items built from an item tagged GoldPer + Lane.
+ * - Jungle: tagged Jungle but not Lane (jungle pets; potions/trinkets carry both tags).
+ * `all` is the full raw record, since `from` items are often not purchasable.
+ */
+export function roleLockFor(_id: string, raw: RawItem, all: Record<string, RawItem>): Role | undefined {
+  for (const fromId of raw.from ?? []) {
+    const f = all[fromId];
+    if (!f) continue;
+    const ftags = f.tags ?? [];
+    if (ftags.includes('Boots') && (f.from?.length ?? 0) > 0) return 'mid';
+    if (ftags.includes('GoldPer') && ftags.includes('Lane')) return 'support';
+  }
+  const tags = raw.tags ?? [];
+  // World Atlas: the buyable support item itself (GoldPer + Lane, built from nothing).
+  if (raw.gold?.purchasable === true && tags.includes('GoldPer') && tags.includes('Lane') && (raw.from?.length ?? 0) === 0) return 'support';
+  if (tags.includes('Jungle') && !tags.includes('Lane')) return 'jungle';
+  return undefined;
+}
+
+/** Tier 3 boots (Mid) and World Atlas (Support): pickable with role None, picking switches the role. */
+export function isRoleTrigger(raw: RawItem, roleLock: Role | undefined): boolean {
+  return roleLock === 'mid' || (roleLock === 'support' && (raw.from?.length ?? 0) === 0);
+}
+
+export function normalizeItem(id: string, raw: RawItem, roleLock?: Role): Item {
   const description = raw.description ?? '';
   return {
     id,
@@ -97,6 +125,8 @@ export function normalizeItem(id: string, raw: RawItem): Item {
     into: raw.into ?? [],
     image: raw.image.full,
     description,
+    ...(roleLock ? { roleLock } : {}),
+    ...(isRoleTrigger(raw, roleLock) ? { roleTrigger: true as const } : {}),
   };
 }
 
@@ -108,7 +138,98 @@ export function normalizeItems(data: Record<string, RawItem>): Item[] {
     const raw = data[id];
     if (Number(id) > MAX_SR_ITEM_ID || !isBuyableOnSummonersRift(raw)) continue;
     if (byName.has(raw.name)) continue;
-    byName.set(raw.name, normalizeItem(id, raw));
+    byName.set(raw.name, normalizeItem(id, raw, roleLockFor(id, raw, data)));
   }
   return [...byName.values()].sort((a, b) => a.name.localeCompare(b.name));
+}
+
+const isObj = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null;
+const str = (v: unknown): string | null => (typeof v === 'string' ? v : null);
+const num = (v: unknown): number | null => (typeof v === 'number' && Number.isFinite(v) ? v : null);
+
+function normalizeRune(raw: unknown): Rune | null {
+  if (!isObj(raw)) return null;
+  const id = num(raw.id);
+  const key = str(raw.key);
+  const name = str(raw.name);
+  const icon = str(raw.icon);
+  if (id === null || key === null || name === null || icon === null) return null;
+  return { id, key, name, icon, shortDesc: str(raw.shortDesc) ?? '', longDesc: str(raw.longDesc) ?? '' };
+}
+
+/**
+ * runesReforged.json -> RuneTree[]. Keeps file order; skips malformed trees, slots and runes.
+ * Slot 0 of every tree is the keystone row (by position).
+ */
+export function normalizeRuneTrees(raw: unknown): RuneTree[] {
+  if (!Array.isArray(raw)) return [];
+  const trees: RuneTree[] = [];
+  for (const t of raw) {
+    if (!isObj(t) || !Array.isArray(t.slots)) continue;
+    const id = num(t.id);
+    const key = str(t.key);
+    const name = str(t.name);
+    const icon = str(t.icon);
+    if (id === null || key === null || name === null || icon === null) continue;
+    const slots: Rune[][] = [];
+    for (const slot of t.slots) {
+      if (!isObj(slot) || !Array.isArray(slot.runes)) continue;
+      const runes = slot.runes.map(normalizeRune).filter((r): r is Rune => r !== null);
+      slots.push(runes);
+    }
+    trees.push({ id, key, name, icon, slots });
+  }
+  return trees;
+}
+
+const stripTags = (html: string): string =>
+  html.replace(/<br\s*\/?>/gi, '\n').replace(/<[^>]*>/g, '').replace(/&nbsp;/g, ' ').replace(/&amp;/g, '&');
+
+const BULLET = '•';
+
+/** The bullet lines after "Rewards", tags stripped. */
+export function parseRewardLines(description: string): string[] {
+  const text = stripTags(description);
+  const idx = text.search(/Rewards/i);
+  if (idx < 0) return [];
+  return text
+    .slice(idx)
+    .split('\n')
+    .map((l) => l.replace(/\s+/g, ' ').trim())
+    .filter((l) => l.startsWith(BULLET))
+    .map((l) => l.slice(BULLET.length).trim())
+    .filter((l) => l.length > 0);
+}
+
+const QUEST_ROLES: ReadonlyArray<[Exclude<Role, 'none'>, RegExp]> = [
+  ['top', /^top( lane)? quest( reward)?$/i],
+  ['jungle', /^jungle quest( reward)?$/i],
+  ['mid', /^mid( lane)? quest( reward)?$/i],
+  ['bot', /^bot( lane)? quest( reward)?$/i],
+  ['support', /^support quest( reward)?$/i],
+];
+
+/** Reads the role quest descriptor items (not purchasable) into reward lines and the Mid percentage. */
+export function normalizeRoleQuests(data: Record<string, RawItem>): RoleQuestData {
+  const rewards: RoleQuestData['rewards'] = { top: [], jungle: [], mid: [], bot: [], support: [] };
+  let midText = '';
+  const ids = Object.keys(data).sort((a, b) => Number(a) - Number(b));
+  for (const [role, re] of QUEST_ROLES) {
+    let found: string[] = [];
+    let foundText = '';
+    // Prefer "... Quest Reward" items with a non-empty reward list, then plain "... Quest" items.
+    for (const wantReward of [true, false]) {
+      for (const id of ids) {
+        const raw = data[id];
+        const name = (raw?.name ?? '').trim();
+        if (!re.test(name) || /reward$/i.test(name) !== wantReward) continue;
+        const lines = parseRewardLines(raw.description ?? '');
+        if (lines.length > 0) { found = lines; foundText = raw.description ?? ''; break; }
+      }
+      if (found.length > 0) break;
+    }
+    rewards[role] = found;
+    if (role === 'mid') midText = found.length > 0 ? found.join(' ') : foundText;
+  }
+  return { midBonusPercent: parseMidBonusPercent(midText), rewards };
 }

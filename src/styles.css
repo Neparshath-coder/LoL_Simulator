@@ -9,10 +9,44 @@
   --danger: #e5646b;
   font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
   line-height: 1.4;
+  --stat-ad: #ff8c34;
+  --stat-ap: #a48cff;
+  --stat-health: #3fc77a;
+  --stat-mana: #3fa9f5;
+  --stat-armor: #f5c542;
+  --stat-mr: #7ab8ff;
+  --stat-as: #f3d36b;
+  --stat-crit: #ff5f5f;
+  --stat-ms: #e8e0c8;
+  --stat-haste: #e6e6e6;
+  --stat-heal: #56d6a0;
+  --stat-shield: #cfd8dc;
+  --stat-true: #ffffff;
+  --stat-adaptive: #48c4b7;
+  --stat-status: #c79cff;
+  --stat-gold: #f0c050;
 }
 @media (prefers-color-scheme: light) {
   :root { --bg: #f4f5f9; --panel: #fff; --border: #d5d9e6; --text: #1b1f2e; --muted: #667; --accent: #8a6a1f; }
+  :root { --stat-ad: #c2570a; --stat-ap: #6a4fd6; --stat-health: #1c8a4c; --stat-mana: #1b73c4; --stat-armor: #9a7400; --stat-mr: #2f6fb8; --stat-as: #8a7000; --stat-crit: #c92f2f; --stat-ms: #7a6a3a; --stat-haste: #555a66; --stat-heal: #12806a; --stat-shield: #5d6d75; --stat-true: #000000; --stat-adaptive: #17857b; --stat-status: #7a3fd0; --stat-gold: #8f6a00; }
 }
+.stat-ad { color: var(--stat-ad); }
+.stat-ap { color: var(--stat-ap); }
+.stat-health { color: var(--stat-health); }
+.stat-mana { color: var(--stat-mana); }
+.stat-armor { color: var(--stat-armor); }
+.stat-mr { color: var(--stat-mr); }
+.stat-as { color: var(--stat-as); }
+.stat-crit { color: var(--stat-crit); }
+.stat-ms { color: var(--stat-ms); }
+.stat-haste { color: var(--stat-haste); }
+.stat-heal { color: var(--stat-heal); }
+.stat-shield { color: var(--stat-shield); }
+.stat-true { color: var(--stat-true); }
+.stat-adaptive { color: var(--stat-adaptive); }
+.stat-status { color: var(--stat-status); }
+.stat-gold { color: var(--stat-gold); }
+.stat-true { font-weight: 700; }
 * { box-sizing: border-box; }
 body { margin: 0; background: var(--bg); color: var(--text); }
 a { color: var(--accent); }
@@ -64,3 +98,49 @@ th.sortable { cursor: pointer; user-select: none; }
 .warning-box { background: color-mix(in srgb, var(--danger) 15%, var(--panel)); border: 1px solid var(--danger); border-radius: 6px; padding: 0.75rem 1rem; margin: 0.5rem 0 1rem; font-size: 0.9rem; }
 .warning-box ul { margin: 0.4rem 0 0; padding-left: 1.2rem; }
 .warn-mark { color: var(--danger); cursor: help; }
+
+.rune-picker { margin: 1rem 0; background: var(--panel); border: 1px solid var(--border); border-radius: 6px; padding: 0.5rem 0.75rem; }
+.rune-picker > summary { cursor: pointer; font-weight: 600; }
+.rune-picker > summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.rune-columns { display: flex; gap: 1.5rem; flex-wrap: wrap; margin-top: 0.75rem; }
+.rune-column { flex: 1 1 240px; min-width: 0; }
+.rune-column h3 { margin: 0 0 0.4rem; font-size: 0.95rem; }
+.rune-trees { display: flex; gap: 0.4rem; flex-wrap: wrap; margin-bottom: 0.5rem; }
+.rune-row { position: relative; display: flex; gap: 0.4rem; flex-wrap: wrap; margin-bottom: 0.4rem; padding-bottom: 0.4rem; border-bottom: 1px solid var(--border); }
+.rune-row:last-child { border-bottom: none; }
+.rune-btn { display: flex; align-items: center; justify-content: center; width: 48px; height: 48px; padding: 2px; opacity: 0.55; }
+.rune-wrap { display: inline-block; }
+.rune-tip { position: absolute; top: calc(100% + 4px); left: 0; z-index: 20; width: max-content; max-width: min(320px, 100%); padding: 0.6rem 0.75rem; background: var(--panel); color: var(--text, inherit); border: 1px solid var(--accent); border-radius: 6px; box-shadow: 0 4px 16px rgba(0, 0, 0, 0.6); font-size: 0.85rem; line-height: 1.35; overflow-wrap: anywhere; text-align: left; pointer-events: none; }
+.rune-tip p { margin: 0.2rem 0 0; }
+.rune-tip-name { display: block; font-size: 0.95rem; }
+.rune-tip-line { margin-top: 0.3rem; }
+.rune-tip-note { margin-left: 0.9rem; font-size: 0.8rem; }
+.rune-tip-total { margin-left: 0.9rem; }
+.rune-tip-foot { margin-top: 0.5rem; opacity: 0.65; font-size: 0.75rem; border-top: 1px solid var(--border); padding-top: 0.3rem; }
+.rune-btn img { max-width: 100%; max-height: 100%; }
+.rune-btn:hover, .rune-btn:focus-visible, .shard-btn:hover, .shard-btn:focus-visible { opacity: 1; }
+.rune-btn:focus-visible, .shard-btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.rune-btn[aria-pressed='true'], .shard-btn[aria-pressed='true'] { opacity: 1; border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent); }
+.shard-btn { display: flex; align-items: center; justify-content: center; width: 40px; height: 40px; padding: 3px; border-radius: 50%; opacity: 0.7; }
+.shard-btn img { max-width: 100%; max-height: 100%; }
+.rune-hint { min-height: 2.6em; margin: 0.5rem 0 0; }
+.keystone-summary { display: flex; gap: 0.6rem; align-items: center; margin-bottom: 0.75rem; }
+@media (max-width: 600px) {
+  .rune-btn { width: 44px; height: 44px; }
+  .metrics { min-width: 0; width: 100%; }
+  .stat-table { min-width: 0; }
+}
+
+.stacks-panel { margin: 1rem 0; background: var(--panel); border: 1px solid var(--border); border-radius: 6px; padding: 0.5rem 0.75rem; }
+.stacks-panel > summary { cursor: pointer; font-weight: 600; }
+.stacks-inputs { display: flex; gap: 1rem; flex-wrap: wrap; align-items: center; margin: 0.6rem 0; }
+.stacks-inputs input[type='number'] { width: 5rem; }
+.stacks-inputs .check { display: flex; align-items: center; gap: 0.4rem; }
+.stack-slider { display: flex; flex-direction: column; gap: 0.2rem; margin-bottom: 0.6rem; max-width: 420px; }
+.stack-slider input[type='range'] { width: 100%; padding: 0; }
+.stack-effects { margin: 0.5rem 0 0; padding-left: 1.2rem; font-size: 0.9rem; }
+.stack-effects li { margin-bottom: 0.25rem; overflow-wrap: anywhere; }
+
+.role-picker { display: flex; gap: 1rem; align-items: center; flex-wrap: wrap; margin: 0.5rem 0; }
+.role-rewards { margin: 0; padding-left: 1.2rem; flex-basis: 100%; }
+.role-badge { margin-left: 0.4rem; padding: 0 0.35rem; border: 1px solid var(--muted); border-radius: 4px; font-size: 0.7rem; color: var(--muted); }

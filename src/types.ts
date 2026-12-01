@@ -92,6 +92,16 @@ export interface Champion {
   stats: { base: ChampionBaseStats; perLevel: ChampionGrowth };
 }
 
+export type Role = 'none' | 'top' | 'jungle' | 'mid' | 'bot' | 'support';
+
+/** Data parsed from the role quest items of Data Dragon. */
+export interface RoleQuestData {
+  /** Mid quest: bonus AD and AP as a fraction (0.08 = 8 %), null if the text could not be parsed. */
+  midBonusPercent: number | null;
+  /** Reward lines (plain text) per role. */
+  rewards: Record<Exclude<Role, 'none'>, string[]>;
+}
+
 export interface Item {
   id: string;
   name: string;
@@ -104,4 +114,29 @@ export interface Item {
   image: string;
   /** Raw Data Dragon HTML description. */
   description: string;
+  /** Role whose quest reward unlocks this item (absent = everyone can buy it). */
+  roleLock?: Role;
+  /** True for tier 3 boots and World Atlas: also pickable with role None, picking one switches the role to roleLock. */
+  roleTrigger?: true;
+}
+
+export interface Rune {
+  id: number;
+  key: string;
+  name: string;
+  /** Icon path as in Data Dragon, e.g. "perk-images/Styles/...png" (no version in the URL). */
+  icon: string;
+  /** Short description, Data Dragon HTML (custom tags). */
+  shortDesc: string;
+  /** Long description, Data Dragon HTML (custom tags). */
+  longDesc: string;
+}
+
+export interface RuneTree {
+  id: number;
+  key: string;
+  name: string;
+  icon: string;
+  /** Slot 0 = keystones, slots 1-3 = the normal rune rows. */
+  slots: Rune[][];
 }

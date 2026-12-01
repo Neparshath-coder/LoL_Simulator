@@ -1,8 +1,9 @@
-import { useMemo, useState } from 'react';
-import { formatValue, STAT_ROWS, formatNumber } from '../components/statMeta';
+import { useMemo, useState, type ReactNode } from 'react';
+import { formatValue, STAT_COLOR, STAT_ROWS, formatNumber, statClass } from '../components/statMeta';
 import { itemImageUrl } from '../data/api';
 import { useGameData } from '../data/useGameData';
 import { deriveGoldValuesReport, goldEfficiency, outdatedStatsOf, type GoldFallbackReason } from '../engine/goldValues';
+import { roleLabel } from '../engine/roles';
 import type { Item, StatKey } from '../types';
 
 type SortKey = 'name' | 'cost' | 'efficiency' | StatKey;
@@ -111,7 +112,7 @@ export function Items() {
             {rows.map(({ item, eff, outdated }) => (
               <tr key={item.id}>
                 <td><img src={itemImageUrl(version!, item.image)} alt="" width={32} height={32} loading="lazy" /></td>
-                <td>{item.name}</td>
+                <td>{item.name}{item.roleLock && <span className="role-badge" title="Unlocked by the role quest">{roleLabel(item.roleLock)}</span>}</td>
                 <td className="num">{formatNumber(item.gold.total)}</td>
                 <td className="num">
                   {outdated.length > 0 && (
@@ -134,10 +135,12 @@ export function Items() {
   );
 }
 
-function statSummary(item: Item): string {
-  return STAT_ROWS.filter((r) => item.stats[r.key] !== 0)
-    .map((r) => `${formatValue(item.stats[r.key], r.format)} ${r.label.toLowerCase()}`)
-    .join(', ');
+function statSummary(item: Item): ReactNode {
+  return STAT_ROWS.filter((r) => item.stats[r.key] !== 0).map((r, i) => (
+    <span key={r.key}>
+      {i > 0 ? ', ' : ''}{formatValue(item.stats[r.key], r.format)} <span className={statClass(STAT_COLOR[r.key])}>{r.label.toLowerCase()}</span>
+    </span>
+  ));
 }
 
 const REASON_TEXT: Record<GoldFallbackReason, (name: string, version: string | null | undefined) => string> = {

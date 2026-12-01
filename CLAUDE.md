@@ -84,7 +84,13 @@ Details live in `features/*.md`.
 1. **Pure stat engine.** All formulas live in `src/engine/` as pure, framework-free
    TypeScript functions with unit tests. React components never contain stat math.
 2. **Never hard-code patch data.** Champion/item numbers always come from Data Dragon.
-   Only gold-value reference items and formula constants may be constants.
+   Only gold-value reference items and formula constants may be constants. Exception:
+   rune stat shard values (Data Dragon has no shard data) live in `src/engine/runes.ts`
+   and are documented in `features/runes.md`. Second exception: kill-based champion
+   passives and the item numbers missing from Data Dragon's text (Glory per kill/assist,
+   Hubris) live in `src/engine/stacks.ts` and are documented in `features/stacks.md`. Third exception:
+   role quest numbers Data Dragon does not give (Top level cap 20, Jungle move speed)
+   live in `src/engine/roles.ts` and are documented in `features/roles.md`.
 3. **Keep the docs current.** Every change that alters structure or behaviour must
    update the matching docs in the same change:
    - `ARCHITECTURE.md` — current folder structure and data flow

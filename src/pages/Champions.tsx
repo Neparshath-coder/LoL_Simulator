@@ -1,10 +1,10 @@
 import { useMemo, useState } from 'react';
 import { LevelSlider } from '../components/LevelSlider';
-import { formatNumber } from '../components/statMeta';
+import { formatNumber, STAT_COLOR, statClass } from '../components/statMeta';
 import { championImageUrl } from '../data/api';
 import { useGameData } from '../data/useGameData';
 import { attackSpeed, championStatsAtLevel } from '../engine/champion';
-import type { Champion } from '../types';
+import type { Champion, StatKey } from '../types';
 
 export function Champions({ selectedId }: { selectedId?: string }) {
   const { champions, version } = useGameData();
@@ -52,22 +52,23 @@ function ChampionDetail({ champion, version }: { champion: Champion; version: st
   const { base, perLevel } = champion.stats;
   const baseAs = base.attackSpeed;
 
-  const rows: { label: string; value: string; base: string; growth: string }[] = [
-    row('Health', stats.hp, base.hp, perLevel.hp),
-    row('Health regen / 5s', stats.hpRegen, base.hpRegen, perLevel.hpRegen, 1),
-    row('Mana', stats.mana, base.mana, perLevel.mana),
-    row('Mana regen / 5s', stats.manaRegen, base.manaRegen, perLevel.manaRegen, 1),
-    row('Armor', stats.armor, base.armor, perLevel.armor, 1),
-    row('Magic resist', stats.magicResist, base.magicResist, perLevel.magicResist, 1),
-    row('Attack damage', stats.attackDamage, base.attackDamage, perLevel.attackDamage, 1),
+  const rows: { key: StatKey; label: string; value: string; base: string; growth: string }[] = [
+    row('Health', 'hp', stats.hp, base.hp, perLevel.hp),
+    row('Health regen / 5s', 'hpRegen', stats.hpRegen, base.hpRegen, perLevel.hpRegen, 1),
+    row('Mana', 'mana', stats.mana, base.mana, perLevel.mana),
+    row('Mana regen / 5s', 'manaRegen', stats.manaRegen, base.manaRegen, perLevel.manaRegen, 1),
+    row('Armor', 'armor', stats.armor, base.armor, perLevel.armor, 1),
+    row('Magic resist', 'magicResist', stats.magicResist, base.magicResist, perLevel.magicResist, 1),
+    row('Attack damage', 'attackDamage', stats.attackDamage, base.attackDamage, perLevel.attackDamage, 1),
     {
+      key: 'bonusAttackSpeed',
       label: 'Attack speed (approx.)',
       value: formatNumber(attackSpeed(baseAs, stats.bonusAttackSpeed), 3),
       base: formatNumber(baseAs, 3),
       growth: `+${formatNumber(perLevel.attackSpeed * 100, 2)}%`,
     },
-    row('Move speed', stats.moveSpeed, base.moveSpeed, 0),
-    row('Attack range', stats.attackRange, base.attackRange, 0),
+    row('Move speed', 'moveSpeed', stats.moveSpeed, base.moveSpeed, 0),
+    row('Attack range', 'attackRange', stats.attackRange, base.attackRange, 0),
   ];
 
   return (
@@ -85,7 +86,7 @@ function ChampionDetail({ champion, version }: { champion: Champion; version: st
         <thead><tr><th>Stat</th><th>Level {level}</th><th>Base</th><th>Per level</th></tr></thead>
         <tbody>
           {rows.map((r) => (
-            <tr key={r.label}><td>{r.label}</td><td className="num strong">{r.value}</td><td className="num">{r.base}</td><td className="num">{r.growth}</td></tr>
+            <tr key={r.label}><td className={statClass(STAT_COLOR[r.key])}>{r.label}</td><td className="num strong">{r.value}</td><td className="num">{r.base}</td><td className="num">{r.growth}</td></tr>
           ))}
         </tbody>
       </table>
@@ -96,8 +97,9 @@ function ChampionDetail({ champion, version }: { champion: Champion; version: st
   );
 }
 
-function row(label: string, value: number, base: number, growth: number, digits = 0) {
+function row(label: string, key: StatKey, value: number, base: number, growth: number, digits = 0) {
   return {
+    key,
     label,
     value: formatNumber(value, digits),
     base: formatNumber(base, digits),

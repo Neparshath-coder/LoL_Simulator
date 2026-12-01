@@ -2,6 +2,8 @@ import { describe, expect, it } from 'vitest';
 import { calculateBuild } from './build';
 import { makeItem, testChampion } from './fixtures';
 import { sumItemStats, totalGold } from './items';
+import { emptyRunePage } from './runes';
+import { emptyStackInputs } from './stacks';
 
 describe('sumItemStats / totalGold', () => {
   const a = makeItem('A', 1000, { attackDamage: 40, bonusAttackSpeed: 0.2 });
@@ -74,5 +76,76 @@ describe('calculateBuild', () => {
     expect(r.derived.damageReductionPhysical).toBeCloseTo(0.5);
     // AD 135, AS 0.7, crit 25 %, crit dmg 2.05
     expect(r.derived.autoAttackDps).toBeCloseTo(135 * 0.7 * (1 + 0.25 * 1.05));
+  });
+});
+
+describe('calculateBuild with a rune page', () => {
+  const page = (shardIds: (string | null)[]) => ({ ...emptyRunePage(), shardIds });
+
+  it('is unchanged without a page or with no shards', () => {
+    const item = makeItem('A', 1000, { attackDamage: 40, moveSpeedPercent: 0.04 });
+    const plain = calculateBuild(testChampion, 11, [item]);
+    const none = calculateBuild(testChampion, 11, [item], emptyRunePage());
+    expect(none.total).toEqual(plain.total);
+    expect(none.attackSpeed).toBe(plain.attackSpeed);
+    expect(plain.runes.hp).toBe(0);
+    expect(plain.runes.attackDamage).toBe(0);
+  });
+
+  it('adds shards as a separate block and to the total', () => {
+    const r = calculateBuild(testChampion, 1, [], page(['adaptive', null, 'health']));
+    expect(r.runes.attackDamage).toBeCloseTo(5.4);
+    expect(r.runes.hp).toBe(65);
+    expect(r.total.attackDamage).toBeCloseTo(65.4);
+    expect(r.total.hp).toBe(665);
+    expect(r.items.hp).toBe(0);
+  });
+
+  it('scales the health scaling shard by level', () => {
+    expect(calculateBuild(testChampion, 1, [], page([null, 'healthScaling', null])).runes.hp).toBe(10);
+    expect(calculateBuild(testChampion, 18, [], page([null, 'healthScaling', null])).runes.hp).toBe(200);
+  });
+
+  it('decides adaptive from the items (AP items -> AP) and from the Mage tie rule', () => {
+    const ap = calculateBuild(testChampion, 1, [makeItem('AP', 1000, { abilityPower: 80 })], page(['adaptive', null, null]));
+    expect(ap.runes.abilityPower).toBe(9);
+    expect(ap.runes.attackDamage).toBe(0);
+    const mage = { ...testChampion, tags: ['Mage'] };
+    expect(calculateBuild(mage, 1, [], page(['adaptive', 'adaptive', null])).runes.abilityPower).toBe(18);
+    expect(calculateBuild(testChampion, 1, [], page(['adaptive', 'adaptive', null])).runes.attackDamage).toBeCloseTo(10.8);
+  });
+
+  it('feeds shard move speed % into the move speed formula', () => {
+    const r = calculateBuild(testChampion, 1, [makeItem('Boots', 300, { moveSpeed: 25, moveSpeedPercent: 0.04 })], page([null, 'moveSpeed', null]));
+    expect(r.total.moveSpeed).toBeCloseTo((340 + 25) * (1 + 0.04 + 0.025));
+  });
+
+  it('feeds shard attack speed into the attack speed formula', () => {
+    const r = calculateBuild(testChampion, 1, [makeItem('AS', 1000, { bonusAttackSpeed: 0.4 })], page(['attackSpeed', null, null]));
+    expect(r.attackSpeed).toBeCloseTo(0.7 * 1.5);
+    expect(r.total.bonusAttackSpeed).toBeCloseTo(0.5);
+  });
+
+  it('adds haste and tenacity', () => {
+    const r = calculateBuild(testChampion, 1, [], page(['abilityHaste', null, 'tenacity']));
+    expect(r.total.abilityHaste).toBe(8);
+    expect(r.total.tenacity).toBeCloseTo(0.15);
+  });
+});
+
+describe('calculateBuild with Revitalize', () => {
+  const rev = { id: 8453, key: 'Revitalize', name: 'Revitalize', icon: 'r.png', shortDesc: '', longDesc: 'Gain 5% Heal and Shield Power.<br><br>Heals and shields you cast or receive are 10% stronger on targets below 40% health.' };
+  const trees = [{ id: 1, key: 'Resolve', name: 'Resolve', icon: 't.png', slots: [[], [], [rev], []] }];
+  const page = { ...emptyRunePage(), primaryTreeId: 1, primaryRuneIds: [null, 8453, null] };
+  const stacks = { inputs: emptyStackInputs(), runeTrees: trees };
+
+  it('adds healShieldPower to the runes block and, with items, to the total', () => {
+    const idol = makeItem('Idol', 800, { healShieldPower: 0.08 });
+    const r = calculateBuild(testChampion, 5, [idol], page, stacks);
+    expect(r.runes.healShieldPower).toBeCloseTo(0.05);
+    expect(r.total.healShieldPower).toBeCloseTo(0.13);
+  });
+  it('keeps the old behaviour when the trees are omitted', () => {
+    expect(calculateBuild(testChampion, 5, [], page).runes.healShieldPower).toBe(0);
   });
 });

@@ -38,4 +38,6 @@ cap the result at 2.5 attacks/second. The UI marks AS as approximate.
 
 ## Tests
 
+The formula is valid for any level; the engine accepts levels up to 20 (`ABSOLUTE_MAX_LEVEL`) for the Top role quest reward (see `roles.md`). The Champions page stays at 1–18.
+
 Unit tests in `src/engine/champion.test.ts` check the formula at level 1 (= base), level 18 (growth × 17) and the AS cap, using hand-written fixtures (no real patch data is committed).

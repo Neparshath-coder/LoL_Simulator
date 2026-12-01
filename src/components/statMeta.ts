@@ -1,3 +1,4 @@
+import type { StatColorKind } from '../engine/runeText';
 import type { StatKey } from '../types';
 
 /** How a stat is shown. 'pct' stats are stored as fractions and shown x100 with a % sign. */
@@ -50,4 +51,39 @@ export function formatValue(v: number, format: StatFormat): string {
 
 export function formatNumber(v: number, digits = 0): string {
   return v.toLocaleString('en-US', { minimumFractionDigits: digits, maximumFractionDigits: digits });
+}
+
+/** Colour kind of each stat's label (see features/stat-colors.md). null = no colour. */
+export const STAT_COLOR: Record<StatKey, StatColorKind | null> = {
+  hp: 'health',
+  mana: 'mana',
+  hpRegen: 'health',
+  manaRegen: 'mana',
+  baseHpRegenPercent: 'health',
+  baseManaRegenPercent: 'mana',
+  armor: 'armor',
+  magicResist: 'mr',
+  attackDamage: 'ad',
+  abilityPower: 'ap',
+  bonusAttackSpeed: 'as',
+  moveSpeed: 'ms',
+  moveSpeedPercent: 'ms',
+  attackRange: null,
+  critChance: 'crit',
+  critDamage: 'crit',
+  lifeSteal: 'heal',
+  omnivamp: 'heal',
+  abilityHaste: 'haste',
+  lethality: 'ad',
+  armorPenPercent: 'ad',
+  magicPenFlat: 'ap',
+  magicPenPercent: 'ap',
+  healShieldPower: 'heal',
+  tenacity: 'status',
+  goldPer10: 'gold',
+};
+
+/** CSS class for a stat colour kind ('' when none). Kinds come from a fixed union, never from input text. */
+export function statClass(kind: StatColorKind | null | undefined): string {
+  return kind ? `stat-${kind}` : '';
 }

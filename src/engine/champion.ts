@@ -3,19 +3,21 @@ import { emptyStats } from './stats';
 
 export const MAX_LEVEL = 18;
 export const MIN_LEVEL = 1;
+/** Highest level the growth formula is evaluated at (Top role quest raises the cap to 20). */
+export const ABSOLUTE_MAX_LEVEL = 20;
 /** Default attack speed cap (attacks per second). */
 export const ATTACK_SPEED_CAP = 2.5;
 /** Base critical strike damage multiplier (175 %). */
 export const BASE_CRIT_DAMAGE = 1.75;
 
-export function clampLevel(level: number): number {
+export function clampLevel(level: number, max = MAX_LEVEL): number {
   if (!Number.isFinite(level)) return MIN_LEVEL;
-  return Math.min(MAX_LEVEL, Math.max(MIN_LEVEL, Math.round(level)));
+  return Math.min(max, Math.max(MIN_LEVEL, Math.round(level)));
 }
 
 /** Official Riot growth factor: (n-1) * (0.7025 + 0.0175 * (n-1)). */
 export function levelFactor(level: number): number {
-  const n = clampLevel(level) - 1;
+  const n = clampLevel(level, ABSOLUTE_MAX_LEVEL) - 1;
   return n * (0.7025 + 0.0175 * n);
 }
 

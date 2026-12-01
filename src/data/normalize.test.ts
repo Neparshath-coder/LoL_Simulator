@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { normalizeChampion, normalizeItems, type RawItem } from './normalize';
+import { normalizeChampion, normalizeItems, normalizeRuneTrees, type RawItem } from './normalize';
 
 const rawItem = (over: Partial<RawItem> = {}): RawItem => ({
   name: 'Thing',
@@ -60,5 +60,38 @@ describe('normalizeItems', () => {
     });
     expect(items).toHaveLength(1);
     expect(items[0].id).toBe('3');
+  });
+});
+
+describe('normalizeRuneTrees', () => {
+  const rune = (id: number, name: string) => ({ id, key: name, icon: `i/${name}.png`, name, shortDesc: `s ${name}`, longDesc: `l ${name}` });
+  const tree = (id: number, name: string, slots: unknown) => ({ id, key: name, icon: `t/${name}.png`, name, slots });
+
+  it('keeps file order and maps every field', () => {
+    const trees = normalizeRuneTrees([
+      tree(8000, 'Precision', [{ runes: [rune(1, 'A'), rune(2, 'B')] }, { runes: [rune(3, 'C')] }]),
+      tree(8100, 'Domination', [{ runes: [rune(4, 'D')] }]),
+    ]);
+    expect(trees.map((t) => t.name)).toEqual(['Precision', 'Domination']);
+    expect(trees[0].slots.map((s) => s.map((r) => r.id))).toEqual([[1, 2], [3]]);
+    expect(trees[0].slots[0][0]).toEqual({ id: 1, key: 'A', icon: 'i/A.png', name: 'A', shortDesc: 's A', longDesc: 'l A' });
+    expect(trees[0].icon).toBe('t/Precision.png');
+  });
+
+  it('skips malformed trees, slots and runes', () => {
+    const trees = normalizeRuneTrees([
+      null,
+      'x',
+      { id: 1, key: 'NoSlots', icon: 'i', name: 'NoSlots' },
+      { key: 'NoId', icon: 'i', name: 'NoId', slots: [] },
+      tree(2, 'Good', [{ runes: [rune(10, 'Ok'), { id: 'bad' }, null] }, { notRunes: true }, null, { runes: [] }]),
+    ]);
+    expect(trees).toHaveLength(1);
+    expect(trees[0].slots).toEqual([[expect.objectContaining({ id: 10 })], []]);
+  });
+
+  it('returns an empty list for non-array input', () => {
+    expect(normalizeRuneTrees(undefined)).toEqual([]);
+    expect(normalizeRuneTrees({})).toEqual([]);
   });
 });
