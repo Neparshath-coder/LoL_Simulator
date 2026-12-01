@@ -22,6 +22,27 @@ export function itemImageUrl(version: string, image: string): string {
   return `${BASE}/cdn/${version}/img/item/${image}`;
 }
 
+const POSITION_ICON_NAMES: Record<string, string> = {
+  top: 'top', jungle: 'jungle', mid: 'middle', bot: 'bottom', support: 'utility',
+};
+
+/** Data Dragon has no champion class icons; Community Dragon's champion-details role icons are used. Always a string. */
+export function classIconUrl(tag: string): string {
+  return `https://raw.communitydragon.org/latest/plugins/rcp-fe-lol-champion-details/global/default/role-icon-${tag.toLowerCase()}.png`;
+}
+
+/** Stat icon (e.g. 'scalead') from Community Dragon's texticons folder. */
+export function statIconUrl(icon: string): string {
+  return `https://raw.communitydragon.org/latest/plugins/rcp-be-lol-game-data/global/default/assets/ux/fonts/texticons/lol/statsicon/${icon}.png`;
+}
+
+/** Data Dragon has no role icons; Community Dragon's Clash position icons are used. Null when a role has no icon. */
+export function roleIconUrl(role: string): string | null {
+  const name = POSITION_ICON_NAMES[role];
+  if (!name) return null;
+  return `https://raw.communitydragon.org/latest/plugins/rcp-fe-lol-clash/global/default/assets/images/position-selector/positions/icon-position-${name}.png`;
+}
+
 /** Loads (and caches per version) the normalised champion, item and rune data. */
 export async function loadGameData(): Promise<GameDataSnapshot> {
   const versions = await getJson<string[]>(`${BASE}/api/versions.json`);

@@ -133,19 +133,22 @@ describe('rune effects', () => {
     expect(full.stats.lifeSteal).toBeCloseTo(0.0675);
     expect(full.stats.hp).toBe(85);
     expect(full.stats.abilityHaste).toBe(0);
-    expect(full.effects.find((e) => e.name === 'LegendHaste')?.modelled).toBe(false);
+    expect(full.stats.basicAbilityHaste).toBeCloseTo(15);
+    expect(full.effects.find((e) => e.name === 'LegendHaste')?.modelled).toBe(true);
     expect(run(testChampion, 1, [], p, inputs({ runeStacks: { 4: 14 } })).stats.hp).toBe(0);
   });
 
-  it('Relentless Hunter needs out of combat; Ultimate Hunter is text only', () => {
+  it('Relentless Hunter needs out of combat; Ultimate Hunter gives ultimate haste', () => {
     const p = page({ secondaryTreeId: 200, secondaryRuneIds: [6, 7] });
     const inCombat = run(testChampion, 1, [], p, inputs({ kills: 2, assists: 1 }));
     expect(inCombat.stats.moveSpeed).toBe(0);
     const out = run(testChampion, 1, [], p, inputs({ kills: 9, assists: 1, outOfCombat: true }));
     expect(out.stats.moveSpeed).toBe(40);
     const ult = out.effects.find((e) => e.name === 'UltimateHunter');
-    expect(ult?.modelled).toBe(false);
+    expect(ult?.modelled).toBe(true);
     expect(ult?.summary).toContain('31');
+    expect(out.stats.ultimateAbilityHaste).toBe(31);
+    expect(out.stats.abilityHaste).toBe(0);
   });
 
   it('Grisly Mementos counts all takedowns, caps at 18, is text only and has no slider', () => {

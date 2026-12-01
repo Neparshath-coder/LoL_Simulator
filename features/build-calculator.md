@@ -6,11 +6,30 @@
 
 Pick a champion, a level, up to 6 items and a rune page and see the final theoretical stats.
 
+The build calculator is the core of the site: it is the home page (`#/build`, also used for
+an empty or unknown hash) and the first nav link, followed by Champions and Items, which
+support it.
+
 ## How it works
 
-1. User selects a champion (text input with a name datalist), a **role** (see `roles.md`) and a level (slider 1–18, 1–20 with the Top role).
-2. User fills up to 6 item slots (plus a 7th boots-only slot with the Bot role) via an item picker modal (search + tag filter; items locked to another role are hidden, see `roles.md`). Slots can be
+1. User selects a champion via a champion picker window (`ChampionPicker`, like the item
+   picker: search by name, role filter on the Data Dragon class tags as a row of
+   buttons styled like the lane role buttons: an "All" text button + one icon button per class
+   (Community Dragon class icons via `classIconUrl(tag)` in `src/data/api.ts`
+   (`.../rcp-fe-lol-champion-details/global/default/role-icon-{tag}.png`); a button falls back
+   to the class name as text if its icon fails to load), a grid of portraits with
+   name and roles; Enter picks the first match, Escape/backdrop closes; the selection is
+   stored by champion id), a **role** (a row of role icon buttons, see `roles.md`) and a level (slider 1–18, 1–20 with the Top role).
+2. User fills up to 6 item slots (plus a 7th boots-only slot with the Bot role) via an item shop modal laid out like the in-game shop (search, stat filter icons on the left that also search item passives, details pane; see `item-shop.md`; items locked to another role are hidden, see `roles.md`). Slots can be
    cleared. Duplicates are allowed except for items Data Dragon marks as unique (MVP: allow all).
+   Consumables (tag `Consumable`: Health Potion, Refillable Potion, Control Ward, elixirs) are
+   **not** offered in the item slots.
+   **Elixir slot**: one extra slot after the item slots, always shown, that holds at most one
+   elixir (an elixir is an active buff, not an inventory item, and only one can be active in the
+   game). Its picker is the same item shop modal with only the elixirs (items tagged `Consumable`
+   whose name starts with "Elixir"). The chosen elixir is passed to the calculation with the
+   items, so its effect appears as a situational line with a checkbox (see `item-effects.md`),
+   and its cost counts in the build's total gold. It can be cleared like an item slot.
 3. Calculation (`src/engine/build.ts`):
    - champion stats at level → `championStatsAtLevel(champion, level)`
    - item stats summed → `sumItemStats(items)`

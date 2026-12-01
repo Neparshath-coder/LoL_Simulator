@@ -15,9 +15,9 @@ function safeDecode(s: string): string {
 
 function parseHash(hash: string): Route {
   const [, page, param] = hash.replace(/^#/, '').split('/');
+  if (page === 'champions') return { page: 'champions', param: param ? safeDecode(param) : undefined };
   if (page === 'items') return { page: 'items' };
-  if (page === 'build') return { page: 'build' };
-  return { page: 'champions', param: param ? safeDecode(param) : undefined };
+  return { page: 'build' };
 }
 
 function useRoute(): Route {
@@ -47,9 +47,9 @@ function Nav({ route }: { route: Route }) {
   return (
     <header className="nav">
       <strong>LoL Simulator</strong>
+      {link('build', 'Build calculator')}
       {link('champions', 'Champions')}
       {link('items', 'Items')}
-      {link('build', 'Build calculator')}
       <span className="muted small spacer">{version ? `Patch ${version}` : ''}</span>
     </header>
   );

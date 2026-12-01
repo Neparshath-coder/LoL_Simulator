@@ -119,7 +119,7 @@ statGoldValue = Σ (statValue × goldPerPoint)
 efficiency    = statGoldValue / gold.total × 100%
 ```
 
-Passives/actives are **not** valued, so efficiency is "stats only" and labelled so. Only the stats in the table above are valued; items whose value is mostly in unvalued stats or passives show a low efficiency.
+Passives/actives are **not** valued, so efficiency is "stats only" and labelled so (the build calculator models passives, see `item-effects.md`). Only the stats in the table above are valued; items whose value is mostly in unvalued stats or passives show a low efficiency.
 
 ### UI
 

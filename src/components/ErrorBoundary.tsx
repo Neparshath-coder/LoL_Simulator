@@ -15,7 +15,7 @@ export class ErrorBoundary extends Component<{ children: ReactNode }, State> {
       return (
         <div className="status error" role="alert">
           <p>Something went wrong: {this.state.error.message}</p>
-          <button onClick={() => { window.location.hash = '#/champions'; this.setState({ error: null }); }}>Back to start</button>
+          <button onClick={() => { window.location.hash = '#/build'; this.setState({ error: null }); }}>Back to start</button>
         </div>
       );
     }

@@ -38,6 +38,12 @@ export interface StatBlock {
   /** Fraction. */
   omnivamp: number;
   abilityHaste: number;
+  /** Haste for basic (non-ultimate) abilities only, added on top of abilityHaste. */
+  basicAbilityHaste: number;
+  /** Haste for the ultimate only, added on top of abilityHaste. */
+  ultimateAbilityHaste: number;
+  /** Summoner spell haste. */
+  summonerSpellHaste: number;
   lethality: number;
   /** Percent armor penetration, fraction. */
   armorPenPercent: number;

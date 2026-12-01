@@ -76,6 +76,8 @@ export function isBuyableOnSummonersRift(raw: RawItem): boolean {
     raw.gold?.purchasable === true &&
     raw.gold.total > 0 &&
     raw.maps?.['11'] === true &&
+    // ARAM-only items (Guardian's Horn, Cappa Juice, ...) are on map 12 but not on map 453 (Aram: Mayhem copies keep both).
+    !(raw.maps?.['12'] === true && raw.maps?.['453'] !== true) &&
     raw.inStore !== false &&
     !raw.requiredChampion &&
     !raw.requiredAlly

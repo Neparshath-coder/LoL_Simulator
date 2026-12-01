@@ -311,7 +311,8 @@ export function stackStats(
         const d = parseLegendHaste(rune.longDesc);
         if (!d) { notModelled('rune', name); break; }
         const n = sliderStacks(d.maxStacks);
-        effects.push({ source: 'rune', name, stacks: n, maxStacks: d.maxStacks, summary: `+${f1(d.perStack * n)} basic ability haste (not modelled: not the general ability haste stat)`, modelled: false, approx: false });
+        stats.basicAbilityHaste += d.perStack * n;
+        effects.push({ source: 'rune', name, stacks: n, maxStacks: d.maxStacks, summary: `+${f1(d.perStack * n)} basic ability haste`, modelled: true, approx: false });
         break;
       }
       case 'RelentlessHunter': {
@@ -329,7 +330,9 @@ export function stackStats(
       case 'UltimateHunter': {
         const d = parseUltimateHunter(rune.longDesc);
         if (!d) { notModelled('rune', name); break; }
-        effects.push({ source: 'rune', name, stacks: utd, maxStacks: 5, summary: `ultimate gains ${f1(d.base + d.perStack * utd)} ability haste (not modelled: ultimate only)`, modelled: false, approx: true });
+        const ah = d.base + d.perStack * utd;
+        stats.ultimateAbilityHaste += ah;
+        effects.push({ source: 'rune', name, stacks: utd, maxStacks: 5, summary: `+${f1(ah)} ultimate ability haste`, modelled: true, approx: true });
         break;
       }
       case 'GrislyMementos': {

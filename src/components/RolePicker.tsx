@@ -1,4 +1,5 @@
 import { ROLES } from '../engine/roles';
+import { roleIconUrl } from '../data/api';
 import type { Role, RoleQuestData } from '../types';
 
 interface Props {
@@ -13,12 +14,36 @@ export function RolePicker({ role, onRoleChange, inJungle, onInJungleChange, que
   const lines = role === 'none' ? [] : quests.rewards[role];
   return (
     <div className="role-picker">
-      <label>
-        Role{' '}
-        <select value={role} onChange={(e) => onRoleChange(e.target.value as Role)} aria-label="Role">
-          {ROLES.map((r) => <option key={r.id} value={r.id}>{r.label}</option>)}
-        </select>
-      </label>
+      <div className="role-picker-row">
+        <span>Role</span>
+        <div className="role-buttons" role="radiogroup" aria-label="Role">
+          {ROLES.map((r) => {
+            const selected = r.id === role;
+            const icon = roleIconUrl(r.id);
+            return (
+              <button
+                key={r.id}
+                type="button"
+                role="radio"
+                aria-checked={selected}
+                aria-label={r.label}
+                title={r.label}
+                className={selected ? 'role-btn selected' : 'role-btn'}
+                onClick={() => onRoleChange(r.id)}
+              >
+                {icon ? (
+                  <img src={icon} alt="" width={28} height={28} loading="lazy" />
+                ) : (
+                  <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
+                    <circle cx="12" cy="12" r="8" />
+                    <line x1="6.3" y1="17.7" x2="17.7" y2="6.3" />
+                  </svg>
+                )}
+              </button>
+            );
+          })}
+        </div>
+      </div>
       {role === 'jungle' && (
         <label className="small">
           <input type="checkbox" checked={inJungle} onChange={(e) => onInJungleChange(e.target.checked)} /> In jungle / river

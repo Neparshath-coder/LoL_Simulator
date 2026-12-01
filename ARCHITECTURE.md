@@ -20,13 +20,13 @@ LoL_Simulator/
 ├── index.html, package.json, tsconfig.json, vite.config.ts
 └── src/
     ├── main.tsx              # React entry
-    ├── App.tsx               # hash router (#/champions[/Id], #/items, #/build), nav, loading/error gate
+    ├── App.tsx               # hash router (#/build = default/home, #/champions[/Id], #/items), nav in that order, loading/error gate
     ├── styles.css            # single dark-friendly stylesheet
     ├── types.ts              # shared types: StatBlock, Champion, Item, RuneTree, Rune, Role, RoleQuestData (units documented there)
     ├── data/
-    │   ├── api.ts            # fetch versions/champion/item/runesReforged JSON, image + rune icon URLs, loadGameData()
+    │   ├── api.ts            # fetch versions/champion/item/runesReforged JSON, image + rune icon URLs, roleIconUrl + classIconUrl + statIconUrl (Community Dragon position / champion class / stat icons), loadGameData()
     │   ├── normalize.ts      # raw Data Dragon -> Champion/Item/RuneTree, item filtering + de-duplication, item roleLock, role quest data (normalizeRoleQuests)
-    │   ├── cache.ts          # localStorage cache keyed by version (all access in try/catch), isUsableSnapshot check
+    │   ├── cache.ts          # localStorage cache keyed by version (all access in try/catch), isUsableSnapshot check, withDefaultStats fills missing item stat keys
     │   └── useGameData.tsx   # <GameDataProvider> + useGameData() hook
     ├── engine/               # pure functions, no React / fetch; *.test.ts next to the code
     │   ├── stats.ts          # STAT_KEYS, emptyStats, addStats
@@ -40,9 +40,11 @@ LoL_Simulator/
     │   ├── runeText.ts       # rune longDesc -> plain coloured lines (tag -> stat colour kind), level ranges and AD/AP/health ratios resolved for the build
     │   ├── roles.ts          # Role, ROLES, maxLevelForRole (Top quest: 20), canUseItem, rearrangeSlotsForRole, roleStats (Mid bonus AD/AP, Jungle MS), parseMidBonusPercent
     │   ├── stacks.ts         # StackInputs (kills/assists/rune stacks), rune/item text parsers, champion passive constants, stackStats
-    │   ├── build.ts          # calculateBuild(champion, level, items, runePage?, stacks?, role?)
+    │   ├── itemEffects.ts    # item passives/actives: permanent stats, situational stats, shields, extras (amps, cooldown progression); DD text parsers + wiki constants
+    │   ├── itemFilters.ts    # item shop: stat groups (stats + passive text, icon per group), tiers
+    │   ├── build.ts          # calculateBuild(champion, level, items, runePage?, stacks?, role?, itemEffects?)
     │   └── fixtures.ts       # small hand-written test fixtures
-    ├── components/           # statMeta.ts (stat labels/formatting/colour kinds), ItemPicker, RolePicker, RunePagePicker, StacksPanel, LevelSlider, Status, ErrorBoundary
+    ├── components/           # statMeta.ts (stat labels/formatting/colour kinds), ChampionPicker, ItemPicker (in-game-shop layout, see features/item-shop.md), RolePicker, RunePagePicker, StacksPanel, ItemEffectsPanel, LevelSlider, Status, ErrorBoundary
     └── pages/                # Champions, Items, BuildCalculator
 ```
 

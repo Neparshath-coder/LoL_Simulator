@@ -35,7 +35,8 @@ ability rotations, enemy behaviour or RNG. Those are future ideas (see `TODO.md`
 ### Non-goals (for now)
 
 - No backend, no accounts, no database. It is a static site.
-- No full combat simulation (abilities, passives, item actives are not modelled yet).
+- No full combat simulation (abilities and champion passives are not modelled; item passives
+  and actives are modelled only as stats, situational stats and shields, see `features/item-effects.md`).
 - No use of the authenticated Riot API (match data, summoners).
 
 ## Data source
@@ -90,7 +91,11 @@ Details live in `features/*.md`.
    passives and the item numbers missing from Data Dragon's text (Glory per kill/assist,
    Hubris) live in `src/engine/stacks.ts` and are documented in `features/stacks.md`. Third exception:
    role quest numbers Data Dragon does not give (Top level cap 20, Jungle move speed)
-   live in `src/engine/roles.ts` and are documented in `features/roles.md`.
+   live in `src/engine/roles.ts` and are documented in `features/roles.md`. Fourth exception:
+   item passive/active numbers missing from Data Dragon's text (empty placeholders such as
+   Sterak's "Gain bonus Attack Damage") live in `src/engine/itemEffects.ts` and are
+   documented, with their wiki source, in `features/item-effects.md`. Numbers that are in
+   the Data Dragon text are always parsed instead.
 3. **Keep the docs current.** Every change that alters structure or behaviour must
    update the matching docs in the same change:
    - `ARCHITECTURE.md` — current folder structure and data flow

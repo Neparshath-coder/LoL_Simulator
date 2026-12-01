@@ -4,7 +4,7 @@ export const STAT_KEYS: StatKey[] = [
   'hp', 'mana', 'hpRegen', 'manaRegen', 'baseHpRegenPercent', 'baseManaRegenPercent',
   'armor', 'magicResist', 'attackDamage', 'abilityPower', 'bonusAttackSpeed',
   'moveSpeed', 'moveSpeedPercent', 'attackRange', 'critChance', 'critDamage',
-  'lifeSteal', 'omnivamp', 'abilityHaste', 'lethality', 'armorPenPercent',
+  'lifeSteal', 'omnivamp', 'abilityHaste', 'basicAbilityHaste', 'ultimateAbilityHaste', 'summonerSpellHaste', 'lethality', 'armorPenPercent',
   'magicPenFlat', 'magicPenPercent', 'healShieldPower', 'tenacity', 'goldPer10',
 ];
 

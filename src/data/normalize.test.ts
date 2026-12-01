@@ -48,6 +48,15 @@ describe('normalizeItems', () => {
     expect(items.map((i) => i.name)).toEqual(['Ok']);
   });
 
+  it('drops ARAM-only items but keeps map-11-only and shared items', () => {
+    const items = normalizeItems({
+      '1': rawItem({ name: 'GuardianLike', maps: { '11': true, '12': true } }),
+      '2': rawItem({ name: 'PetLike', maps: { '11': true } }),
+      '3': rawItem({ name: 'Shared', maps: { '11': true, '12': true, '453': true } }),
+    });
+    expect(items.map((i) => i.name).sort()).toEqual(['PetLike', 'Shared']);
+  });
+
   it('excludes mode-specific ids >= 100000', () => {
     const items = normalizeItems({ '3075': rawItem({ name: 'Thornmail' }), '323075': rawItem({ name: 'Thornmail (variant)' }), '667101': rawItem({ name: 'Gamblers Blade' }) });
     expect(items.map((i) => i.id)).toEqual(['3075']);

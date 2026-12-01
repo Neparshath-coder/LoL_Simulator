@@ -57,7 +57,7 @@ Runes are identified by their Data Dragon `key`.
 | Lethal Tempo (`LethalTempo`) | 0 – max (6) | `[A% Melee \|\| B% Ranged] Attack Speed`, `up to N` | +A % (melee) / +B % (ranged) bonus attack speed |
 | Legend: Alacrity (`LegendAlacrity`) | 0 – max (10) | `Gain A% attack speed plus an additional B% for every Legend stack (max N stacks)` | A % base (always, even at 0 stacks) + B % per stack bonus attack speed |
 | Legend: Bloodline (`LegendBloodline`) | 0 – max (15) | `B% Life Steal for every Legend stack (max N stacks)`, `At maximum Legend stacks, gain H max health` | B % life steal per stack; +H health at max stacks |
-| Legend: Haste (`LegendHaste`) | 0 – max (10) | `B basic ability haste for every Legend stack (max N)` | **text only**: basic ability haste is not the general ability haste stat |
+| Legend: Haste (`LegendHaste`) | 0 – max (10) | `B basic ability haste for every Legend stack (max N)` | +B basic ability haste per stack (`basicAbilityHaste`, not the general ability haste) |
 
 - **Adaptive type:** Conqueror uses the same `adaptiveType` as the shards (see `runes.md`).
 - **Melee or ranged:** the champion counts as melee when its base `attackRange` is ≤ 250.
@@ -83,7 +83,7 @@ Runes are identified by their Data Dragon `key`.
 | Rune | Text that is read | Stacks | Effect |
 |---|---|---|---|
 | Relentless Hunter (`RelentlessHunter`) | `Gain N Move Speed out of combat per Bounty Hunter stack` | `uniqueTakedowns` | +N flat move speed per stack, **only when `outOfCombat`** is on |
-| Ultimate Hunter (`UltimateHunter`) | `A Ability Haste, plus an additional B Ability Haste per Bounty Hunter stack` | `uniqueTakedowns` | **text only**: ultimate haste (A + B × stacks) is not a general stat |
+| Ultimate Hunter (`UltimateHunter`) | `A Ability Haste, plus an additional B Ability Haste per Bounty Hunter stack` | `uniqueTakedowns` | +A + B × stacks ultimate ability haste (`ultimateAbilityHaste`) |
 | Grisly Mementos (`GrislyMementos`) | `Collect 1 memento on champion takedowns, up to N total`, `Gain H Trinket Haste for each collected` | `min(N, takedowns)` (every takedown, not only unique ones) | **text only**: +H trinket haste per memento; trinket haste is not a stat in the table |
 
 Treasure Hunter (gold) does not change stats and is not listed.
@@ -152,7 +152,7 @@ stats from kills.
     "(approx.)".
   - The panel is collapsible and always shown. It opens by default when a slider or an
     effect exists; otherwise a short hint says which runes, items and champions use it.
-  - Text-only effects (Legend: Haste, Ultimate Hunter, Grisly Mementos) show their number but are marked
+  - Text-only effects (Grisly Mementos) show their number but are marked
     "(not modelled)" because they do not change a general stat.
 - The stat table gets a **From stacks** column after "From runes". It is shown only when
   any stack stat is non-zero.

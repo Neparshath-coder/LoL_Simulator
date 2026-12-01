@@ -73,4 +73,10 @@ The role's stats are shown in a **From role** column (only when non-zero).
 - `src/data/normalize.ts` — `roleLockFor(id, raw, all)`, `normalizeRoleQuests(items)` →
   `RoleQuestData` (`midBonusPercent`, reward lines per role; whitespace collapsed. Some lines
   read oddly, e.g. "+300immediately", because Data Dragon itself drops the gold icon/number text).
-- `src/components/RolePicker.tsx` — role selector + reward lines + jungle toggle.
+- `src/components/RolePicker.tsx` — role selector + reward lines + jungle toggle. The
+  selector is a row of icon buttons side by side (a `radiogroup`, one `radio` button per
+  role, label in `title`/`aria-label`). Data Dragon has no role icons, so the Top / Jungle /
+  Mid / Bot / Support icons are Community Dragon's position icons
+  (`raw.communitydragon.org/latest/.../position-selector/positions/icon-position-{top,jungle,middle,bottom,utility}.png`);
+  None is an inline "circle with slash" SVG. The URL mapping is `roleIconUrl(role)` in
+  `src/data/api.ts`.
