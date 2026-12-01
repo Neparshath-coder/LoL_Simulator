@@ -1,0 +1,64 @@
+import { describe, expect, it } from 'vitest';
+import { normalizeChampion, normalizeItems, type RawItem } from './normalize';
+
+const rawItem = (over: Partial<RawItem> = {}): RawItem => ({
+  name: 'Thing',
+  description: '<mainText><stats><attention>20</attention> Ability Haste</stats></mainText>',
+  gold: { base: 100, total: 1000, sell: 700, purchasable: true },
+  stats: { FlatPhysicalDamageMod: 40 },
+  image: { full: 'x.png' },
+  maps: { '11': true },
+  ...over,
+});
+
+describe('normalizeChampion', () => {
+  it('maps Data Dragon fields and converts AS growth to a fraction', () => {
+    const c = normalizeChampion({
+      id: 'Foo', key: '1', name: 'Foo', title: 't', tags: ['Mage'], image: { full: 'Foo.png' },
+      stats: {
+        hp: 600, hpperlevel: 100, mp: 300, mpperlevel: 30, movespeed: 330, armor: 30, armorperlevel: 4,
+        spellblock: 32, spellblockperlevel: 1.3, attackrange: 550, hpregen: 5, hpregenperlevel: 0.5,
+        mpregen: 8, mpregenperlevel: 0.8, crit: 0, critperlevel: 0, attackdamage: 55,
+        attackdamageperlevel: 3, attackspeedperlevel: 2.5, attackspeed: 0.625,
+      },
+    });
+    expect(c.image).toBe('Foo.png');
+    expect(c.stats.base.magicResist).toBe(32);
+    expect(c.stats.base.attackSpeed).toBe(0.625);
+    expect(c.stats.perLevel.attackSpeed).toBeCloseTo(0.025);
+  });
+});
+
+describe('normalizeItems', () => {
+  it('merges stats object and description stats', () => {
+    const [item] = normalizeItems({ '1': rawItem() });
+    expect(item.stats.attackDamage).toBe(40);
+    expect(item.stats.abilityHaste).toBe(20);
+  });
+
+  it('filters non-buyable, other-map, off-store and champion-locked items', () => {
+    const items = normalizeItems({
+      '1': rawItem({ name: 'Ok' }),
+      '2': rawItem({ name: 'NotPurchasable', gold: { base: 1, total: 1, sell: 1, purchasable: false } }),
+      '3': rawItem({ name: 'WrongMap', maps: { '11': false, '12': true } }),
+      '4': rawItem({ name: 'NotInStore', inStore: false }),
+      '5': rawItem({ name: 'Locked', requiredChampion: 'Foo' }),
+      '6': rawItem({ name: 'Ally', requiredAlly: 'Ornn' }),
+    });
+    expect(items.map((i) => i.name)).toEqual(['Ok']);
+  });
+
+  it('excludes mode-specific ids >= 100000', () => {
+    const items = normalizeItems({ '3075': rawItem({ name: 'Thornmail' }), '323075': rawItem({ name: 'Thornmail (variant)' }), '667101': rawItem({ name: 'Gamblers Blade' }) });
+    expect(items.map((i) => i.id)).toEqual(['3075']);
+  });
+
+  it('de-duplicates by name keeping the lowest id', () => {
+    const items = normalizeItems({
+      '20': rawItem({ name: 'Dup' }),
+      '3': rawItem({ name: 'Dup' }),
+    });
+    expect(items).toHaveLength(1);
+    expect(items[0].id).toBe('3');
+  });
+});

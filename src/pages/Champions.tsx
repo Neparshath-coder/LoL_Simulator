@@ -1,0 +1,106 @@
+import { useMemo, useState } from 'react';
+import { LevelSlider } from '../components/LevelSlider';
+import { formatNumber } from '../components/statMeta';
+import { championImageUrl } from '../data/api';
+import { useGameData } from '../data/useGameData';
+import { attackSpeed, championStatsAtLevel } from '../engine/champion';
+import type { Champion } from '../types';
+
+export function Champions({ selectedId }: { selectedId?: string }) {
+  const { champions, version } = useGameData();
+  const selected = selectedId ? champions.find((c) => c.id === selectedId) : undefined;
+  if (selectedId && !selected) {
+    return <p>Champion "{selectedId}" not found. <a href="#/champions">Back to list</a></p>;
+  }
+  if (selected) return <ChampionDetail champion={selected} version={version!} />;
+  return <ChampionGrid champions={champions} version={version!} />;
+}
+
+function ChampionGrid({ champions, version }: { champions: Champion[]; version: string }) {
+  const [query, setQuery] = useState('');
+  const [tag, setTag] = useState('');
+  const tags = useMemo(() => [...new Set(champions.flatMap((c) => c.tags))].sort(), [champions]);
+  const shown = champions.filter(
+    (c) => c.name.toLowerCase().includes(query.trim().toLowerCase()) && (!tag || c.tags.includes(tag)),
+  );
+  return (
+    <section>
+      <h1>Champions</h1>
+      <div className="toolbar">
+        <input placeholder="Search champions" value={query} onChange={(e) => setQuery(e.target.value)} />
+        <select value={tag} onChange={(e) => setTag(e.target.value)} aria-label="Role filter">
+          <option value="">All roles</option>
+          {tags.map((t) => <option key={t} value={t}>{t}</option>)}
+        </select>
+        <span className="muted">{shown.length} champions</span>
+      </div>
+      <div className="grid">
+        {shown.map((c) => (
+          <a key={c.id} className="card" href={`#/champions/${c.id}`}>
+            <img src={championImageUrl(version, c.image)} alt="" width={64} height={64} loading="lazy" />
+            <span>{c.name}</span>
+          </a>
+        ))}
+      </div>
+    </section>
+  );
+}
+
+function ChampionDetail({ champion, version }: { champion: Champion; version: string }) {
+  const [level, setLevel] = useState(1);
+  const stats = championStatsAtLevel(champion, level);
+  const { base, perLevel } = champion.stats;
+  const baseAs = base.attackSpeed;
+
+  const rows: { label: string; value: string; base: string; growth: string }[] = [
+    row('Health', stats.hp, base.hp, perLevel.hp),
+    row('Health regen / 5s', stats.hpRegen, base.hpRegen, perLevel.hpRegen, 1),
+    row('Mana', stats.mana, base.mana, perLevel.mana),
+    row('Mana regen / 5s', stats.manaRegen, base.manaRegen, perLevel.manaRegen, 1),
+    row('Armor', stats.armor, base.armor, perLevel.armor, 1),
+    row('Magic resist', stats.magicResist, base.magicResist, perLevel.magicResist, 1),
+    row('Attack damage', stats.attackDamage, base.attackDamage, perLevel.attackDamage, 1),
+    {
+      label: 'Attack speed (approx.)',
+      value: formatNumber(attackSpeed(baseAs, stats.bonusAttackSpeed), 3),
+      base: formatNumber(baseAs, 3),
+      growth: `+${formatNumber(perLevel.attackSpeed * 100, 2)}%`,
+    },
+    row('Move speed', stats.moveSpeed, base.moveSpeed, 0),
+    row('Attack range', stats.attackRange, base.attackRange, 0),
+  ];
+
+  return (
+    <section>
+      <p><a href="#/champions">&larr; All champions</a></p>
+      <div className="champ-head">
+        <img src={championImageUrl(version, champion.image)} alt="" width={96} height={96} />
+        <div>
+          <h1>{champion.name}</h1>
+          <p className="muted">{champion.title} &middot; {champion.tags.join(', ')}</p>
+        </div>
+      </div>
+      <LevelSlider level={level} onChange={setLevel} />
+      <table className="stat-table">
+        <thead><tr><th>Stat</th><th>Level {level}</th><th>Base</th><th>Per level</th></tr></thead>
+        <tbody>
+          {rows.map((r) => (
+            <tr key={r.label}><td>{r.label}</td><td className="num strong">{r.value}</td><td className="num">{r.base}</td><td className="num">{r.growth}</td></tr>
+          ))}
+        </tbody>
+      </table>
+      <p className="muted small">
+        Attack speed uses base attack speed as the champion's attack speed ratio (approximation).
+      </p>
+    </section>
+  );
+}
+
+function row(label: string, value: number, base: number, growth: number, digits = 0) {
+  return {
+    label,
+    value: formatNumber(value, digits),
+    base: formatNumber(base, digits),
+    growth: growth === 0 ? '-' : `+${formatNumber(growth, 2)}`,
+  };
+}
