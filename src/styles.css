@@ -188,12 +188,21 @@ th.sortable { cursor: pointer; user-select: none; }
 .shop-item:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 .shop-item.selected { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
 .shop-item img { display: block; border-radius: 4px; }
+.shop-item.blocked { opacity: 0.4; filter: grayscale(1); cursor: not-allowed; }
+.shop-blocked-reason { color: var(--danger, #e0645c); }
 .shop-cost { font-size: 0.72rem; color: var(--muted); }
 .shop-badge { position: absolute; top: 1px; right: 1px; font-size: 0.65rem; line-height: 1; padding: 1px 4px; border-radius: 8px; background: var(--accent); color: var(--bg); font-weight: 700; }
 .shop-details { overflow-y: auto; min-width: 0; min-height: 0; overflow-wrap: anywhere; border: 1px solid var(--border); border-radius: 6px; background: var(--panel); padding: 0.6rem; display: flex; flex-direction: column; gap: 0.5rem; color: var(--text); }
 .shop-detail-head { display: flex; align-items: center; gap: 0.6rem; }
 .shop-detail-stats { list-style: none; margin: 0; padding: 0; font-size: 0.9rem; }
+/* Items page layout with the shared stat filter sidebar */
+.items-layout { display: grid; grid-template-columns: 180px minmax(0, 1fr); gap: 0.75rem; align-items: start; }
+.items-side { position: sticky; top: 0.5rem; max-height: calc(100vh - 1rem); overflow-y: auto; }
+.items-passive-badge { display: inline-block; margin-left: 0.4rem; font-size: 0.65rem; line-height: 1; padding: 1px 4px; border-radius: 8px; background: var(--accent); color: var(--bg); font-weight: 700; vertical-align: middle; }
+.visually-hidden { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
 @media (max-width: 720px) {
+  .items-layout { grid-template-columns: minmax(0, 1fr); }
+  .items-side { position: static; max-height: none; overflow: visible; }
   .shop-body { grid-template-columns: 1fr; overflow-y: auto; }
   .shop-side { overflow: visible; }
   .shop-groups { flex-direction: row; flex-wrap: wrap; }

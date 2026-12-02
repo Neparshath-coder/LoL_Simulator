@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { championImageUrl, classIconUrl } from '../data/api';
+import { searchChampions } from '../engine/fuzzySearch';
 import type { Champion } from '../types';
 
 interface Props {
@@ -16,8 +17,7 @@ export function ChampionPicker({ champions, version, onPick, onClose }: Props) {
 
   const roles = useMemo(() => [...new Set(champions.flatMap((c) => c.tags))].sort(), [champions]);
   const shown = useMemo(() => {
-    const q = query.trim().toLowerCase();
-    return champions.filter((c) => (!q || c.name.toLowerCase().includes(q)) && (!role || c.tags.includes(role)));
+    return searchChampions(champions, query).filter((c) => !role || c.tags.includes(role));
   }, [champions, query, role]);
 
   useEffect(() => {

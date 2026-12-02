@@ -29,6 +29,17 @@ describe('normalizeChampion', () => {
   });
 });
 
+describe('normalizeItems: aliases', () => {
+  it('splits, normalises and dedupes colloq', () => {
+    const [item] = normalizeItems({ '1': rawItem({ colloq: ";brk;Bork;bork; B. F ;;botrk" }) });
+    expect(item.aliases).toEqual(['brk', 'bork', 'b f', 'botrk']);
+  });
+  it('omits aliases when colloq is empty or missing', () => {
+    expect(normalizeItems({ '1': rawItem({ colloq: ';;' }) })[0].aliases).toBeUndefined();
+    expect('aliases' in normalizeItems({ '1': rawItem() })[0]).toBe(false);
+  });
+});
+
 describe('normalizeItems', () => {
   it('merges stats object and description stats', () => {
     const [item] = normalizeItems({ '1': rawItem() });
@@ -126,5 +137,33 @@ describe('normalizeRuneTrees', () => {
   it('returns an empty list for non-array input', () => {
     expect(normalizeRuneTrees(undefined)).toEqual([]);
     expect(normalizeRuneTrees({})).toEqual([]);
+  });
+});
+
+describe('normalizeItems: starter flag', () => {
+  const tearDesc = '<mainText>Transforms into <rarityLegendary>Muramana</rarityLegendary> at <scaleMana>360 max Mana</scaleMana>.</mainText>';
+  const hidden = { purchasable: false, base: 0, total: 2900, sell: 0 };
+  const data = {
+    '1055': rawItem({ name: "Doran's Blade", tags: ['Lane'], into: ['3600'] }),
+    '3600': rawItem({ name: 'Built From Doran', from: ['1055'] }),
+    '1036': rawItem({ name: 'Long Sword', tags: ['Lane'], into: ['3601'] }),
+    '3601': rawItem({ name: 'Mixed', from: ['1036', '1037'] }),
+    '1100': rawItem({ name: 'Missing Into', tags: ['Jungle'], into: ['9999'] }),
+    '1101': rawItem({ name: 'No Lane Tag', tags: ['Armor'] }),
+    '1102': rawItem({ name: 'Built', tags: ['Lane'], from: ['1036'] }),
+    '3004': rawItem({ name: 'Manamune', description: tearDesc, tags: ['Lane'], from: ['1'] }),
+    '3042': rawItem({ name: 'Muramana', gold: hidden, inStore: false, specialRecipe: 3004, tags: ['Lane'] }),
+  };
+  const byName = (n: string) => normalizeItems(data).find((i) => i.name === n)!;
+  it('flags items built into only by themselves', () => {
+    expect(byName("Doran's Blade").starter).toBe(true);
+    expect(byName('Missing Into').starter).toBe(true);
+  });
+  it('does not flag shared components, items without Lane/Jungle, items with a recipe, or transformed items', () => {
+    expect(byName('Long Sword').starter).toBeUndefined();
+    expect(byName('No Lane Tag').starter).toBeUndefined();
+    expect(byName('Built').starter).toBeUndefined();
+    expect(byName('Muramana').transformsFrom).toBe('3004');
+    expect(byName('Muramana').starter).toBeUndefined();
   });
 });

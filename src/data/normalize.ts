@@ -1,3 +1,4 @@
+import { normalizeSearch } from '../engine/fuzzySearch';
 import type { Champion, Item, Role, RoleQuestData, Rune, RuneTree } from '../types';
 import { mergeItemStats, parseDataDragonStats, parseDescriptionStats } from '../engine/itemParser';
 import { parseMidBonusPercent } from '../engine/roles';
@@ -17,6 +18,8 @@ export interface RawChampion {
 export interface RawItem {
   name: string;
   description?: string;
+  /** Colloquial names separated by ';', e.g. ";brk;bork;botrk". */
+  colloq?: string;
   gold: { base: number; total: number; sell: number; purchasable: boolean };
   stats?: Record<string, number>;
   tags?: string[];
@@ -129,8 +132,30 @@ export function isRoleTrigger(raw: RawItem, roleLock: Role | undefined): boolean
   return roleLock === 'mid' || (roleLock === 'support' && (raw.from?.length ?? 0) === 0);
 }
 
-export function normalizeItem(id: string, raw: RawItem, roleLock?: Role, transformsFrom?: string): Item {
+/**
+ * Starter items: no `from`, tagged Lane or Jungle, and everything it builds into is built only from this item
+ * (so Doran's items, Dark Seal, Cull, jungle pets and World Atlas, but not Long Sword). `all` is the full raw record.
+ */
+export function isStarter(id: string, raw: RawItem, all: Record<string, RawItem>): boolean {
+  if ((raw.from?.length ?? 0) > 0) return false;
+  const tags = raw.tags ?? [];
+  if (!tags.includes('Lane') && !tags.includes('Jungle')) return false;
+  return (raw.into ?? []).every((intoId) => (all[intoId]?.from ?? []).every((f) => f === id));
+}
+
+/** Search aliases from `colloq`: split on ';', normalised, empty and duplicate entries dropped. */
+export function itemAliases(colloq: string | undefined): string[] {
+  const out: string[] = [];
+  for (const part of (colloq ?? '').split(';')) {
+    const a = normalizeSearch(part);
+    if (a !== '' && !out.includes(a)) out.push(a);
+  }
+  return out;
+}
+
+export function normalizeItem(id: string, raw: RawItem, roleLock?: Role, transformsFrom?: string, starter = false): Item {
   const description = raw.description ?? '';
+  const aliases = itemAliases(raw.colloq);
   return {
     id,
     name: raw.name,
@@ -148,6 +173,8 @@ export function normalizeItem(id: string, raw: RawItem, roleLock?: Role, transfo
     ...(roleLock ? { roleLock } : {}),
     ...(transformsFrom ? { transformsFrom } : {}),
     ...(isRoleTrigger(raw, roleLock) ? { roleTrigger: true as const } : {}),
+    ...(starter ? { starter: true as const } : {}),
+    ...(aliases.length > 0 ? { aliases } : {}),
   };
 }
 
@@ -162,7 +189,7 @@ export function normalizeItems(data: Record<string, RawItem>): Item[] {
     if (!transformsFrom && !isBuyableOnSummonersRift(raw)) continue;
     if (byName.has(raw.name)) continue;
     // Transformed items are never role locked (they carry no `from`, but guard anyway).
-    byName.set(raw.name, normalizeItem(id, raw, transformsFrom ? undefined : roleLockFor(id, raw, data), transformsFrom));
+    byName.set(raw.name, normalizeItem(id, raw, transformsFrom ? undefined : roleLockFor(id, raw, data), transformsFrom, !transformsFrom && isStarter(id, raw, data)));
   }
   return [...byName.values()].sort((a, b) => a.name.localeCompare(b.name));
 }

@@ -7,6 +7,7 @@ import { abilityBuffContribution, applyAbilityBuffs, type BuildWithAbilityBuffs 
 import { defaultRanks, type RankedSlot } from './abilityView';
 import { calculateBuild, type BuildResult } from './build';
 import { emptyItemEffectInputs, type ItemEffectInputs } from './itemEffects';
+import { pickBlockReason } from './itemRules';
 import { maxLevelForRole, pickItem, rearrangeSlotsForRole } from './roles';
 import { emptyRunePage, type RunePage } from './runes';
 import { emptyStackInputs, type StackInputs } from './stacks';
@@ -130,6 +131,7 @@ export function changeRole(setup: BuildSetup, next: Role): BuildSetup {
 /** Picks an item into a slot (or the elixir slot). A role trigger item with role None also switches the role. */
 export function pickSetupItem(setup: BuildSetup, slot: number, item: Item): BuildSetup {
   if (slot === ELIXIR_SLOT) return { ...setup, elixir: item };
+  if (pickBlockReason(item, setup.slots, slot)) return setup;
   const r = pickItem(setup.slots, slot, item, setup.role, MAIN_SLOTS);
   return {
     ...setup,

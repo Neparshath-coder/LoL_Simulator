@@ -1,7 +1,9 @@
 import { useMemo, useState, type ReactNode } from 'react';
+import { StatFilterSidebar } from '../components/StatFilterSidebar';
 import { formatValue, STAT_COLOR, STAT_ROWS, formatNumber, statClass } from '../components/statMeta';
 import { itemImageUrl } from '../data/api';
 import { useGameData } from '../data/useGameData';
+import { STAT_GROUPS, filterItems, matchSelection, type FilterScope } from '../engine/itemFilters';
 import { deriveGoldValuesReport, goldEfficiency, outdatedStatsOf, type GoldFallbackReason } from '../engine/goldValues';
 import { roleLabel } from '../engine/roles';
 import type { Item, StatKey } from '../types';
@@ -11,14 +13,14 @@ type SortKey = 'name' | 'cost' | 'efficiency' | StatKey;
 export function Items() {
   const { items, version } = useGameData();
   const [query, setQuery] = useState('');
-  const [tag, setTag] = useState('');
+  const [groupIds, setGroupIds] = useState<string[]>([]);
+  const [scope, setScope] = useState<FilterScope>('both');
   const [onlyStats, setOnlyStats] = useState(true);
   const [sort, setSort] = useState<SortKey>('name');
   const [desc, setDesc] = useState(false);
 
   const goldReport = useMemo(() => deriveGoldValuesReport(items), [items]);
   const goldValues = goldReport.values;
-  const tags = useMemo(() => [...new Set(items.flatMap((i) => i.tags))].sort(), [items]);
   const withEff = useMemo(
     () => items.map((item) => ({
       item,
@@ -29,11 +31,14 @@ export function Items() {
     [items, goldValues, goldReport],
   );
 
+  const filteredIds = useMemo(
+    () => new Set(filterItems(items, { query, groupIds, scope }).map((i) => i.id)),
+    [items, query, groupIds, scope],
+  );
+  const selectedGroups = useMemo(() => STAT_GROUPS.filter((g) => groupIds.includes(g.id)), [groupIds]);
+
   const rows = useMemo(() => {
-    const q = query.trim().toLowerCase();
-    const filtered = withEff.filter(
-      (r) => (!q || r.item.name.toLowerCase().includes(q)) && (!tag || r.item.tags.includes(tag)) && (!onlyStats || r.hasStats),
-    );
+    const filtered = withEff.filter((r) => filteredIds.has(r.item.id) && (!onlyStats || r.hasStats));
     const value = (r: (typeof filtered)[number]): number | string => {
       if (sort === 'name') return r.item.name;
       if (sort === 'cost') return r.item.gold.total;
@@ -46,7 +51,15 @@ export function Items() {
       return desc ? -c : c;
     });
     return filtered;
-  }, [withEff, query, tag, onlyStats, sort, desc]);
+  }, [withEff, filteredIds, onlyStats, sort, desc]);
+
+  const matches = useMemo(
+    () => new Map(rows.map((r) => [r.item.id, matchSelection(r.item, selectedGroups, scope)])),
+    [rows, selectedGroups, scope],
+  );
+
+  const toggleGroup = (id: string) =>
+    setGroupIds((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]));
 
   const sortOptions: { value: SortKey; label: string }[] = [
     { value: 'name', label: 'Name' },
@@ -87,16 +100,21 @@ export function Items() {
       )}
       <div className="toolbar">
         <input placeholder="Search items" value={query} onChange={(e) => setQuery(e.target.value)} />
-        <select value={tag} onChange={(e) => setTag(e.target.value)} aria-label="Tag filter">
-          <option value="">All tags</option>
-          {tags.map((t) => <option key={t} value={t}>{t}</option>)}
-        </select>
         <select value={sort} onChange={(e) => { setSort(e.target.value as SortKey); setDesc(e.target.value !== 'name'); }} aria-label="Sort by">
           {sortOptions.map((o) => <option key={o.value} value={o.value}>Sort: {o.label}</option>)}
         </select>
         <label><input type="checkbox" checked={onlyStats} onChange={(e) => setOnlyStats(e.target.checked)} /> Only items with stats</label>
         <span className="muted">{rows.length} items</span>
       </div>
+      <div className="items-layout">
+      <StatFilterSidebar
+        className="items-side"
+        groupIds={groupIds}
+        onToggle={toggleGroup}
+        onClear={() => setGroupIds([])}
+        scope={scope}
+        onScope={setScope}
+      />
       <div className="table-wrap">
         <table className="items-table">
           <thead>
@@ -112,7 +130,9 @@ export function Items() {
             {rows.map(({ item, eff, outdated }) => (
               <tr key={item.id}>
                 <td><img src={itemImageUrl(version!, item.image)} alt="" width={32} height={32} loading="lazy" /></td>
-                <td>{item.name}{item.roleLock && <span className="role-badge" title="Unlocked by the role quest">{roleLabel(item.roleLock)}</span>}</td>
+                <td>{item.name}{scope === 'both' && matches.get(item.id)?.passiveOnly && (
+                  <span className="items-passive-badge" title={`Matched in the passive: ${matches.get(item.id)!.snippets.join(' / ')}`}>P<span className="visually-hidden"> matched in passive</span></span>
+                )}{item.roleLock && <span className="role-badge" title="Unlocked by the role quest">{roleLabel(item.roleLock)}</span>}</td>
                 <td className="num">{formatNumber(item.gold.total)}</td>
                 <td className="num">
                   {outdated.length > 0 && (
@@ -125,6 +145,7 @@ export function Items() {
             ))}
           </tbody>
         </table>
+      </div>
       </div>
       <p className="muted small">
         * Efficiency counts stats only (passives and actives are not valued) and only stats with a

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { makeItem } from './fixtures';
 import {
-  STAT_GROUPS, filterItems, groupByTier, isConsumable, isElixir, itemTier, matchStatGroup,
+  STAT_GROUPS, bestMatch, filterItems, groupByTier, isConsumable, isElixir, itemTier, matchStatGroup,
   matchSelection, passiveText, sortItems, stripRatios,
 } from './itemFilters';
 import type { StatGroup } from './itemFilters';
@@ -140,6 +140,21 @@ describe('filterItems', () => {
   it('filters by name case-insensitively', () => {
     expect(f({ query: ' long ' })).toEqual(['Long Sword']);
     expect(f({ query: 'zzz' })).toEqual([]);
+  });
+  it('is fuzzy: typos, initials and aliases', () => {
+    expect(f({ query: 'long swrod' })).toEqual(['Long Sword']);
+    expect(f({ query: 'ls' })).toEqual(['Long Sword']);
+  });
+  it('matches aliases', () => {
+    const ie = makeItem('Infinity Edge', 3400, { attackDamage: 80 }, { aliases: ['ie', 'infinity'] });
+    expect(filterItems([sword, ie], { query: 'ie', groupIds: [], scope: 'both' }).map((i) => i.name)).toEqual(['Infinity Edge']);
+  });
+  it('bestMatch picks the highest score, ties by order', () => {
+    const botrk = makeItem('Blade of The Ruined King', 3200, {}, { aliases: ['bork', 'botrk'] });
+    const bork = makeItem('Sbork Thing', 1000, {});
+    expect(bestMatch([bork, botrk], 'bork')?.name).toBe('Blade of The Ruined King');
+    expect(bestMatch([sword, cloth], '')?.name).toBe('Long Sword');
+    expect(bestMatch([sword, cloth], 'zzz')).toBeUndefined();
   });
   it('scope both / stats / passives', () => {
     expect(f({ groupIds: ['ad'] })).toEqual(['Long Sword', 'Passive Blade']);

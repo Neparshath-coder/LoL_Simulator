@@ -107,7 +107,11 @@ Details live in `features/*.md`.
    live in `src/engine/roles.ts` and are documented in `features/roles.md`. Fourth exception:
    item passive/active numbers missing from Data Dragon's text (empty placeholders such as
    Sterak's "Gain bonus Attack Damage") live in `src/engine/itemEffects.ts` and are
-   documented, with their wiki source, in `features/item-effects.md`. Numbers that are in
+   documented, with their wiki source, in `features/item-effects.md`. Fifth exception: the
+   names of exclusive item passives (Lifeline, Spellblade, …; Data Dragon has no uniqueness
+   flags) and the starters exempt from the one-starter rule (Cull, Dark Seal) live in `src/engine/itemRules.ts` and are documented in `features/build-calculator.md`. Sixth exception: community item
+   abbreviations missing from Data Dragon's `colloq` ("ldr", "dcap", "zerks", …; search text only, no
+   numbers) live in `src/engine/itemAliases.ts` and are documented in `features/search.md`. Numbers that are in
    the Data Dragon text are always parsed instead.
 3. **Keep the docs current.** Every change that alters structure or behaviour must
    update the matching docs in the same change:

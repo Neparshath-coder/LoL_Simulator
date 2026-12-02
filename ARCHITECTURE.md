@@ -25,7 +25,7 @@ LoL_Simulator/
     ├── types.ts              # shared types: StatBlock, Champion, Item, RuneTree, Rune, Role, RoleQuestData (units documented there)
     ├── data/
     │   ├── api.ts            # fetch versions/champion/item/runesReforged JSON, image + rune icon URLs, roleIconUrl + classIconUrl + statIconUrl (Community Dragon position / champion class / stat icons), loadGameData()
-    │   ├── normalize.ts      # raw Data Dragon -> Champion/Item/RuneTree, item filtering + de-duplication (plus fully stacked tear items via transformsFromTear), item roleLock, role quest data (normalizeRoleQuests)
+    │   ├── normalize.ts      # raw Data Dragon -> Champion/Item/RuneTree, item filtering + de-duplication (plus fully stacked tear items via transformsFromTear), item roleLock, item search aliases from `colloq`, role quest data (normalizeRoleQuests)
     │   ├── cache.ts          # localStorage cache keyed by version (all access in try/catch), isUsableSnapshot check, withDefaultStats fills missing item stat keys
     │   ├── useGameData.tsx   # <GameDataProvider> + useGameData() hook
     │   ├── abilities.ts      # per-champion ability load (DD champion/{Id}.json + Community Dragon bin, patch folder -> latest fallback; also the root character record's AD per level + AS ratio as stat overrides), useChampionAbilities hook
@@ -35,6 +35,7 @@ LoL_Simulator/
     │   ├── stats.ts          # STAT_KEYS, emptyStats, addStats
     │   ├── champion.ts       # levelFactor, statAtLevel, attackSpeed (cap 2.5), championStatsAtLevel
     │   ├── items.ts          # sumItemStats, totalGold
+    │   ├── itemRules.ts      # pick rules across slots: no duplicates, one boots, penetration groups, exclusive passives, one support item, one starter; blocked-pick reason
     │   ├── itemParser.ts     # <stats> description parsing, Data Dragon stats mapping, merge
     │   ├── goldValues.ts     # gold per stat (ordered pure + residual reference items), fallback report, gold efficiency
     │   ├── derived.ts        # effective HP, damage reduction, auto-attack DPS
@@ -44,7 +45,9 @@ LoL_Simulator/
     │   ├── roles.ts          # Role, ROLES, maxLevelForRole (Top quest: 20), canUseItem, rearrangeSlotsForRole, roleStats (Mid bonus AD/AP, Jungle MS), parseMidBonusPercent
     │   ├── stacks.ts         # StackInputs (kills/assists/rune stacks), rune/item text parsers, champion passive constants, stackStats
     │   ├── itemEffects.ts    # item passives/actives: permanent stats, situational stats, shields, extras (amps, cooldown progression); DD text parsers + wiki constants
-    │   ├── itemFilters.ts    # item shop: stat groups (stats + passive text, icon per group), tiers
+    │   ├── itemFilters.ts    # item shop: stat groups (stats + passive text, icon per group), tiers, fuzzy name filter
+    │   ├── itemAliases.ts    # EXTRA_ITEM_ALIASES (community item abbreviations missing from DD colloq), itemSearchAliases
+    │   ├── fuzzySearch.ts    # fuzzy name search (typos, initials, aliases) used by every search box, see features/search.md
     │   ├── abilityFormula.ts # Community Dragon formula parts -> ValueExpr, mStat mapping
     │   ├── abilityTooltip.ts # tooltip placeholders with wrapping tag and nearby words
     │   ├── abilityClassify.ts# value kind, damage type, CC type, buff stat, amp / passive-effect roles (heuristics)
@@ -57,7 +60,7 @@ LoL_Simulator/
     │   ├── matchup.ts        # combat stats (situational + ability buffs), EHP against an attacker's penetration, AA and ability damage against a defender, matchup(a, b) both ways
     │   ├── build.ts          # calculateBuild(champion, level, items, runePage?, stacks?, role?, itemEffects?)
     │   └── fixtures.ts       # small hand-written test fixtures
-    ├── components/           # statMeta.ts (stat labels/formatting/colour kinds), ChampionPicker, ItemPicker (in-game-shop layout, see features/item-shop.md), RolePicker, RunePagePicker, StacksPanel, ItemEffectsPanel, AbilityList (abilities on both pages), AbilityBuildPanel (ranks / target (custom or a setup) / buff stacks), BuildEditor (full editor for one build setup, used for you and each enemy), MatchupPanel (one card per enemy, see features/enemies.md), NumberField (number input keeping typed text), LevelSlider, Status, ErrorBoundary
+    ├── components/           # statMeta.ts (stat labels/formatting/colour kinds), ChampionPicker, ItemPicker (in-game-shop layout, see features/item-shop.md), StatFilterSidebar (stat group toggles + scope switch, shared by ItemPicker and the Items page), RolePicker, RunePagePicker, StacksPanel, ItemEffectsPanel, AbilityList (abilities on both pages), AbilityBuildPanel (ranks / target (custom or a setup) / buff stacks), BuildEditor (full editor for one build setup, used for you and each enemy), MatchupPanel (one card per enemy, see features/enemies.md), NumberField (number input keeping typed text), LevelSlider, Status, ErrorBoundary
     └── pages/                # Champions, Items, BuildCalculator (you + up to 5 enemy setups in tabs, editor, matchups)
 ```
 

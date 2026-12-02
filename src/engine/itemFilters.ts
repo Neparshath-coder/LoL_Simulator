@@ -4,6 +4,8 @@
  */
 import type { Item, StatKey } from '../types';
 import type { StatColorKind } from './runeText';
+import { fuzzyScore } from './fuzzySearch';
+import { itemSearchAliases } from './itemAliases';
 import { plainText } from './runes';
 
 // ---------------------------------------------------------------------------
@@ -240,10 +242,21 @@ export interface ItemFilter {
 }
 
 export function filterItems(items: Item[], f: ItemFilter): Item[] {
-  const q = f.query.trim().toLowerCase();
   const groups = STAT_GROUPS.filter((g) => f.groupIds.includes(g.id));
   return items.filter((i) => {
-    if (q && !i.name.toLowerCase().includes(q)) return false;
-    return matchSelection(i, groups, f.scope).ok;
+    const { aliases, strong } = itemSearchAliases(i);
+    return fuzzyScore(f.query, i.name, aliases, strong) !== null && matchSelection(i, groups, f.scope).ok;
   });
+}
+
+/** The highest-scoring item for the query (ties: first in the given order); undefined when none matches. */
+export function bestMatch(items: Item[], query: string): Item | undefined {
+  let best: Item | undefined;
+  let bestScore = -Infinity;
+  for (const i of items) {
+    const { aliases, strong } = itemSearchAliases(i);
+    const s = fuzzyScore(query, i.name, aliases, strong);
+    if (s !== null && s > bestScore) { best = i; bestScore = s; }
+  }
+  return best;
 }

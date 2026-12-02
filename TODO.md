@@ -10,11 +10,8 @@ rejected (moved to `BADIDEAS.md` with the reason).
 - [ ] Lane positions (Top/Jungle/…) in the champion picker; Data Dragon only has classes (Fighter, Mage, …), so this needs another source
 - [ ] Exact Health Scaling shard / level-scaled rune values at levels 19–20 (currently the level-18 value)
 
-- [ ] Combine armor/magic penetration multiplicatively across items (currently summed)
-- [ ] Item uniqueness rules and boots limit in the build calculator (e.g. Manamune + Muramana currently both apply Awe; in game unique passives don't stack)
 - [ ] Better item selection in the build calculator: copy / paste items (single slots or a whole build) between slots and between your setup and the enemy setups
 - [ ] Focus trap in the modals (item shop, champion picker): Tab can currently leave the dialog
-- [ ] Fuzzy search in the champion picker and item shop (typos and abbreviations, e.g. "mlphite", "bork", "ie"); search currently matches plain substrings
 - [ ] Component tests for the UI (only the engine and data layers have tests)
 
 - [ ] Compare two builds side by side
@@ -31,6 +28,7 @@ rejected (moved to `BADIDEAS.md` with the reason).
 - [ ] Include item passive sliders and situational toggles in shareable build URLs
 - [ ] Numeric effects of simple stat runes (e.g. Absolute Focus AP, Conditioning resists)
 - [ ] Deaths input for stacks (Glory lost on death, Hubris buff removed)
+- [ ] Level-scaled attack range from champion passives (Tristana Draw a Bead grows with level, Kayle Divine Ascent range increase at level 6+); Data Dragon's `attackrange` is only the level-1 value, so the passive numbers need to be parsed or documented as constants
 - [ ] More stacking champion passives: Sion Soul Furnace (verify values), Veigar spell-hit stacks, Bel'Veth monster stacks; exact Rengar/Bel'Veth scaling tables
 - [ ] Include kills/assists and rune stacks in shareable build URLs
 - [ ] Read stat shard values from Community Dragon `perks.json` instead of constants (needs description parsing)
@@ -40,9 +38,16 @@ rejected (moved to `BADIDEAS.md` with the reason).
 - [ ] "Copy my build" button for an enemy setup (start an enemy from your current build)
 - [ ] Enemy damage-reduction passives in matchups (Plated Steelcaps vs autos, Randuin's crit reduction)
 - [ ] Armor / magic resist reduction (Black Cleaver, Abyssal Mask) applied to the enemy in matchups
+- [ ] Model Black Cleaver Carve and Bloodletter's Curse Vile Decay as real resist **reduction** that builds up over a fight (not the full effect from the first hit); today they only count toward the one-percent-penetration-item limit
+- [ ] Teammates in matchups: add allies whose items/abilities debuff the enemy (Black Cleaver shred, Abyssal Mask, Imperial Mandate, ...) and apply those effects to the damage you deal
 - [ ] Hand-written corrections for abilities the generic Community Dragon parser shows as "unparsed" (e.g. `src/engine/abilityOverrides.ts`, documented with wiki source)
 - [ ] Include ability ranks, target inputs and ability buff toggles in shareable build URLs
 - [ ] Real form names from a Community Dragon locale file (form labels are guessed from tooltips / spell names)
+- [ ] Transformation ability fixes (Nidalee, Jayce, Elise, Gnar, Shyvana, Kayn, …):
+  - [ ] Form switch toggle: pick the active form (e.g. Human / Cougar) and show and evaluate only that form's abilities (values, DPS) instead of all forms at once
+  - [ ] Form stat changes: apply the stats a transformation gives (Jayce / Nidalee attack range, Gnar Mega stats, Shyvana dragon form, Kayn) to the build
+  - [ ] Wrong form data: wrong form labels (Jayce W, some Yuumi / Karthus variants) and forms without Data Dragon text (e.g. Cougar spells: no tooltip, guessed damage types)
+  - [ ] Recasts vs forms: list recasts (Aatrox Q2/Q3) separately from real transformations; both are currently shown as forms
 - [ ] Aphelios weapon on-hit effects (the game data has no on-hit text)
 - [ ] Understand Community Dragon `mStat` 13-16 (Kindred W, Zac costs, Ekko W, Olaf W)
 - [ ] Ability fixes (open issues from the abilities review, see `features/abilities.md`):
@@ -56,7 +61,7 @@ rejected (moved to `BADIDEAS.md` with the reason).
   - [ ] Ability scalings: check and complete the scalings shown per ability (missing or wrong ratios, unknown `mStat` 13-16, bonus vs total stat basis)
 - [ ] Ability rotations / combos (full damage of a combo vs the target)
 - [ ] Time-to-kill vs a target dummy
-- [ ] Use the item shop layout (stat filters) on the Items page too
 - [ ] Detailed, colour-coded item descriptions (tooltip like the rune one, using the item text tags)
+- [ ] Champion nicknames in search ("j4", "voli", "cass"); Data Dragon has no champion aliases, so this needs a documented constant list or another source
 - [ ] Localisation (Data Dragon supports other languages)
 - [ ] Deploy to GitHub Pages via GitHub Actions

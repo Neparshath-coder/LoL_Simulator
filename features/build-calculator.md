@@ -13,7 +13,7 @@ support it.
 ## How it works
 
 1. User selects a champion via a champion picker window (`ChampionPicker`, like the item
-   picker: search by name, role filter on the Data Dragon class tags as a row of
+   picker: fuzzy search by name (typos, initials, champion id; best match first, see `search.md`), role filter on the Data Dragon class tags as a row of
    buttons styled like the lane role buttons: an "All" text button + one icon button per class
    (Community Dragon class icons via `classIconUrl(tag)` in `src/data/api.ts`
    (`.../rcp-fe-lol-champion-details/global/default/role-icon-{tag}.png`); a button falls back
@@ -23,7 +23,8 @@ support it.
    is never captured), Escape/backdrop closes; the selection is
    stored by champion id), a **role** (a row of role icon buttons, see `roles.md`) and a level (slider 1–18, 1–20 with the Top role).
 2. User fills up to 6 item slots (plus a 7th boots-only slot with the Bot role) via an item shop modal laid out like the in-game shop (search, stat filter icons on the left that also search item passives, details pane; see `item-shop.md`; items locked to another role are hidden, see `roles.md`). Slots can be
-   cleared. Duplicates are allowed except for items Data Dragon marks as unique (MVP: allow all).
+   cleared. **Item rules** (see "Item rules" below): no item twice, one pair of boots, one percent
+   armor and one percent magic penetration item, one item per exclusive passive (Lifeline, Hydra, …), one support item, one starter item.
    The fully stacked tear items (Muramana, Seraph's Embrace, Fimbulwinter, Diadem of Songs) are offered next
    to their base items (Legendary section), see `data-loading.md`.
    Consumables (tag `Consumable`: Health Potion, Refillable Potion, Control Ward, elixirs) are
@@ -53,6 +54,77 @@ support it.
    Its open state lives in the page, so it is shared across the You / Enemy tabs; collapse it to see the matchup section directly.
 8. Enemies: up to 5 enemy setups in tabs (You / Enemy 1–5), each edited with the same editor, and a matchup section with damage and effective HP both ways. See `enemies.md`.
 
+## Item rules (`src/engine/itemRules.ts`, pure, tested)
+
+Data Dragon has no uniqueness flags (no `group` field, no "Limited to" text), so the rules are
+derived from item ids, tags and description text. `pickBlockReason(candidate, slots, slot)` checks
+the candidate against every **other** slot of the same setup and returns the first reason:
+
+1. **Already in your build**: the same item is in another slot. Identity is
+   `transformsFrom ?? id`, so Muramana counts as Manamune and Seraph's Embrace as Archangel's
+   Staff. Applies to every item (owner decision: "grey out if an item is already bought"),
+   components included.
+2. **One pair of boots**: at most one item tagged `Boots`, across all slots including the Bot
+   role's boots slot.
+3. **Penetration groups**: see below.
+4. **Exclusive passives**: at most one item per exclusive passive name. Names are read from the
+   `<passive>` and `<active>` tags of the description. The list of exclusive names (owner
+   decision, a game rule, not patch numbers) is a constant in `itemRules.ts`:
+   Lifeline, Annul, Cleave (the Hydra items), Time Stop (Stasis: Zhonya's Hourglass, Seeker's
+   Armguard), Quicksilver (Quicksilver Sash, Mercurial Scimitar), Spellblade, Manaflow, Glory,
+   Eternity, Momentum (no item has it in 16.23), Immolate, Jungle Companions, Thorns, Grievous
+   Wounds. Blight (Void Staff, Cryptbloom, Blighting Jewel) has no named passive; the magic
+   penetration group already makes those items exclusive.
+   Not exclusive: Awe (needed for the tear exception), Helping Hand (so a Doran's item + Tear
+   is allowed; two Doran's items are blocked by the starter rule 6),
+   Harmony (covered by rule 1) and the tier 3 boots passives (covered by rule 2).
+   **Tear exception** (owner decision): a second Manaflow item may be bought once the tear item
+   is completed. This follows from the data: the fully stacked items (Muramana, Seraph's
+   Embrace, Fimbulwinter, Diadem of Songs) no longer have Manaflow, so Muramana + Archangel's
+   Staff is allowed, while Manamune + Archangel's Staff or Tear + Manamune is blocked.
+5. **One support item**: at most one item with `roleLock = 'support'` (World Atlas and its
+   upgrades, see `roles.md`). The bare `GoldPer` tag is not used because Stormsurge has it too.
+6. **One starter item** (owner decision): a starter has no components (`from` empty), the tag
+   `Lane` or `Jungle`, and every item it builds into is made only from it. Patch 16.23: Doran's
+   Shield / Blade / Ring / Bow / Helm, Dark Seal, Cull, the jungle pets, World Atlas. Long Sword
+   is not a starter (it builds into items with other components).
+   **Exempt starters** (owner decision, by name in `STARTER_RULE_EXEMPT` in `itemRules.ts`,
+   because Data Dragon has no field that separates them): **Cull** and **Dark Seal** never count
+   for this rule, so Doran's + Dark Seal, Doran's + Cull and Cull + Dark Seal are allowed. Cull
+   twice is still blocked by rule 1, and Dark Seal + Mejai's Soulstealer by the Glory passive.
+
+### Penetration groups
+
+Owner decision: percent penetration from two items is never combined. Instead a build may hold
+**at most one item per penetration group**:
+
+- **armor**: the item has `armorPenPercent > 0`, or its passive text grants
+  "N% Armor Penetration", or it reduces the target's Armor by a percent
+  ("reduces the target's Armor by 6%"). Patch 16.23: Last Whisper, Lord Dominik's Regards,
+  Mortal Reminder, Serylda's Grudge, Black Cleaver, Terminus.
+- **magic**: the item has `magicPenPercent > 0`, or its passive text grants
+  "N% … Magic Penetration" (Terminus: "10% Armor Penetration and Magic Penetration"), or it
+  reduces Magic Resist by a percent. Patch 16.23: Blighting Jewel, Void Staff, Cryptbloom,
+  Bloodletter's Curse, Terminus.
+- An item can be in both groups (Terminus); it then blocks both.
+- **Boots never count** (tag `Boots`), so Spellslinger's Shoes (8 % magic pen) can be combined
+  with Void Staff. Flat penetration (lethality, flat magic pen) never counts.
+- Groups are derived from the Data Dragon stats and description text, never from item ids
+  (rule 2). A percent "Armor by N%" without a reduction verb (e.g. "increase your armor by 20%")
+  does not count.
+- Black Cleaver and Bloodletter's Curse are resist **reduction** in the game (a stacking debuff
+  on the target), not penetration; they count as penetration items here by owner decision.
+  Their real behaviour (stacks build up over a fight, teammates' shred) is in `TODO.md`.
+
+### Enforcement
+
+In the item shop, an item blocked by any rule above is greyed out and cannot be picked (button disabled, double-click and Enter
+skip it); its tooltip and the details pane say why, e.g. "Only one armor penetration item per
+build (you have Lord Dominik's Regards)" or "Only one Lifeline item per build (you have
+Sterak's Gage)". Replacing the conflicting item in its own slot is
+allowed. `pickSetupItem` applies the same rule and leaves the setup unchanged for a blocked
+pick. The elixir slot is not affected. Each setup (you and every enemy) is checked on its own.
+
 ## Not included yet
 
-Item passives, uniqueness rules, boots limit, numeric rune effects other than stat shards and the stacking runes in `stacks.md` — see `TODO.md`.
+Item passives not listed in `item-effects.md`, numeric rune effects other than stat shards and the stacking runes in `stacks.md` — see `TODO.md`.

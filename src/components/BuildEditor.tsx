@@ -19,6 +19,7 @@ import {
 } from '../engine/buildSetup';
 import { isConsumable, isElixir } from '../engine/itemFilters';
 import { differs, itemEffectSliders } from '../engine/itemEffects';
+import { pickBlockReason } from '../engine/itemRules';
 import { canPickItem, maxLevelForRole } from '../engine/roles';
 import { adaptiveType, findRune } from '../engine/runes';
 import { stackableRunes } from '../engine/stacks';
@@ -134,6 +135,7 @@ export function BuildEditor({ setup, onChange, computed, target, targetOptions, 
           <ItemPicker
             items={pickerFor === ELIXIR_SLOT ? elixirItems : pickerFor === BOOTS_SLOT ? bootItems : role === 'bot' ? mainItemsBot : usableItems}
             version={version!}
+            blockReason={pickerFor === ELIXIR_SLOT ? undefined : (item) => pickBlockReason(item, slots, pickerFor)}
             onClose={() => setPickerFor(null)}
             onPick={(item) => { const slot = pickerFor; onChange((s) => pickSetupItem(s, slot, item)); setPickerFor(null); }}
           />

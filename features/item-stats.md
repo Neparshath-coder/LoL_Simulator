@@ -124,4 +124,11 @@ Passives/actives are **not** valued, so efficiency is "stats only" and labelled 
 ### UI
 
 Item table (`#/items`) with icon, name, cost, stats and efficiency; sortable by cost, efficiency or
-any stat; filter by tag (Damage, Armor, SpellDamage, …).
+any stat. Left of the table sits the same **stat filter sidebar** as the item shop
+(`StatFilterSidebar`, see `item-shop.md`): stat group toggles combined with AND, the
+*Search in* switch (stats + passives / stats only / passives only) and Clear. It replaces the old
+Data Dragon tag dropdown (the stat groups already cover the stat tags and use the same matching
+rules as the shop). The search box (fuzzy, see `search.md`; the table keeps its column sort), the "Only items with stats" checkbox and the sort apply on top
+of the stat filter. With the *stats + passives* scope, an item that matched a selected stat only
+through its passive gets the same "P" badge after its name; its tooltip lists the matching passive
+sentences. Below 720px the sidebar becomes a wrapping row above the table.

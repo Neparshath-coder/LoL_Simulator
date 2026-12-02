@@ -126,8 +126,12 @@ export interface Item {
   roleLock?: Role;
   /** True for tier 3 boots and World Atlas: also pickable with role None, picking one switches the role to roleLock. */
   roleTrigger?: true;
+  /** Starter item (see `isStarter` in normalize.ts): at most one per build. */
+  starter?: true;
   /** Id of the base tear item (Manamune, ...) this fully stacked item transforms from; not buyable in the shop in game. */
   transformsFrom?: string;
+  /** Normalised search aliases from Data Dragon `colloq` ("bork", "botrk"); absent when none. */
+  aliases?: string[];
 }
 
 export interface Rune {

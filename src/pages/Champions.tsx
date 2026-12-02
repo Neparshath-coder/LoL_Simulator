@@ -6,6 +6,7 @@ import { championImageUrl } from '../data/api';
 import { useChampionAbilities } from '../data/abilities';
 import { useGameData } from '../data/useGameData';
 import { championAbilityContext } from '../engine/abilityView';
+import { searchChampions } from '../engine/fuzzySearch';
 import { ATTACK_SPEED_CAP, applyChampionStatOverrides, attackSpeed, attackSpeedRatioOf, championStatsAtLevel } from '../engine/champion';
 import type { Champion, StatKey } from '../types';
 
@@ -23,9 +24,7 @@ function ChampionGrid({ champions, version }: { champions: Champion[]; version: 
   const [query, setQuery] = useState('');
   const [tag, setTag] = useState('');
   const tags = useMemo(() => [...new Set(champions.flatMap((c) => c.tags))].sort(), [champions]);
-  const shown = champions.filter(
-    (c) => c.name.toLowerCase().includes(query.trim().toLowerCase()) && (!tag || c.tags.includes(tag)),
-  );
+  const shown = searchChampions(champions, query).filter((c) => !tag || c.tags.includes(tag));
   return (
     <section>
       <h1>Champions</h1>

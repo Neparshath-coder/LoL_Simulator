@@ -50,6 +50,31 @@ describe('items and role', () => {
     expect(s.role).toBe('support');
     expect(s.slots[0]).toBe(atlas);
   });
+  it('a blocked penetration pick leaves the setup unchanged; replacing in its own slot works; elixir is exempt', () => {
+    const pen = (n: string) => makeItem(n, 1000, { armorPenPercent: 0.3 });
+    const a = pen('A');
+    const b = pen('B');
+    const s = pickSetupItem(emptyBuildSetup(), 0, a);
+    expect(pickSetupItem(s, 1, b)).toBe(s);
+    expect(pickSetupItem(s, 0, b).slots[0]).toBe(b);
+    expect(pickSetupItem(s, ELIXIR_SLOT, b).elixir).toBe(b);
+  });
+  it('rejects duplicates, a second pair of boots and exclusive passives; the elixir is exempt', () => {
+    const mk = (n: string, description: string, tags: string[] = []) => makeItem(n, 1000, {}, { description, tags });
+    const b1 = mk('B1', '', ['Boots']);
+    const b2 = mk('B2', '', ['Boots']);
+    const l1 = mk('L1', '<passive>Lifeline</passive>');
+    const l2 = mk('L2', '<passive>Lifeline</passive>');
+    let s = pickSetupItem(pickSetupItem(emptyBuildSetup(), 0, b1), 1, l1);
+    expect(pickSetupItem(s, 2, b1)).toBe(s);
+    expect(pickSetupItem(s, 2, b2)).toBe(s);
+    expect(pickSetupItem(s, 2, l2)).toBe(s);
+    expect(pickSetupItem(s, 0, b2).slots[0]).toBe(b2);
+    s = { ...emptyBuildSetup(), role: 'bot' };
+    s = pickSetupItem(s, 6, b1);
+    expect(pickSetupItem(s, 0, b2)).toBe(s);
+    expect(pickSetupItem(s, ELIXIR_SLOT, b1).elixir).toBe(b1);
+  });
   it('does not mutate the input', () => {
     const s = emptyBuildSetup();
     pickSetupItem(s, 0, sword);
