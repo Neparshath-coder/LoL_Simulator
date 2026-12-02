@@ -39,7 +39,7 @@ LoL_Simulator/
     │   ├── items.ts          # sumItemStats, totalGold
     │   ├── itemRules.ts      # pick rules across slots: no duplicates, one boots, penetration groups, exclusive passives, one support item, one starter; blocked-pick reason
     │   ├── itemParser.ts     # <stats> description parsing, Data Dragon stats mapping, merge
-    │   ├── goldValues.ts     # gold per stat (ordered pure + residual reference items), fallback report, gold efficiency
+    │   ├── goldValues.ts     # gold per stat (ordered pure + residual reference items), fallback report, gold efficiency (also with item-only passive stats)
     │   ├── derived.ts        # effective HP, damage reduction, auto-attack DPS
     │   ├── moveSpeed.ts      # move speed before caps (moveSpeedBeforeCaps, Celerity effectiveness) and soft caps (applyMoveSpeedSoftCap and its inverse removeMoveSpeedSoftCap)
     │   ├── runes.ts          # STAT_SHARDS rows, ShardValues + parseShardValues (perks.json) + FALLBACK_SHARD_VALUES, RunePage, shardStats, adaptiveType, selection helpers, validity, plainText
@@ -47,7 +47,8 @@ LoL_Simulator/
     │   ├── runeText.ts       # rune longDesc -> plain coloured lines (tag -> stat colour kind), level ranges and AD/AP/health ratios resolved for the build
     │   ├── roles.ts          # Role, ROLES, quest completed flag (isQuestRewardItem, questBlockReason, hasBotBootsSlot), maxLevelForRole (Top quest: 20), canUseItem, rearrangeSlotsForRole, roleStats (Mid bonus AD/AP, Jungle MS), parseMidBonusPercent
     │   ├── stacks.ts         # StackInputs (kills/assists/rune stacks/rune conditions), rune/item text parsers, situational runes (Absolute Focus, Conditioning, …), champion passive constants, stackStats
-    │   ├── itemEffects.ts    # item passives/actives: permanent stats, situational stats, shields, extras (amps, cooldown progression); DD text parsers + wiki constants
+    │   ├── onHit.ts          # item on-hit damage per auto attack (Recurve, Nashor's, BotRK, Kraken, …), Guinsoo Phantom Hit, Spellblade proc; uses itemEffects constants/parsers
+    │   ├── itemEffects.ts    # item passives/actives: permanent stats, situational stats, shields, heals, extras (amps, cooldown progression, defender damage reductions, enemy debuffs), Rod of Ages level-up, item-only passive stats for the Items page; DD text parsers + wiki constants
     │   ├── itemFilters.ts    # item shop: stat groups (stats + passive text, icon per group), tiers, fuzzy name filter
     │   ├── itemAliases.ts    # EXTRA_ITEM_ALIASES (community item abbreviations missing from DD colloq), itemSearchAliases
     │   ├── fuzzySearch.ts    # fuzzy name search (typos, initials, aliases) used by every search box, see features/search.md
@@ -60,7 +61,7 @@ LoL_Simulator/
     │   ├── abilityView.ts    # ability display rows: wiki-style per-rank strings, scalings, build-evaluated values, slot grouping
     │   ├── abilityBuffs.ts   # checked ability self-buffs -> "From abilities" column (MS soft caps, AS cap)
     │   ├── buildSetup.ts     # BuildSetup (one build: champion, level, role, items, elixir, runes, stacks, item inputs, ranks, buffs, ability target) + pure transitions (role change, item pick, add/remove enemy, target resolve)
-    │   ├── matchup.ts        # combat stats (situational + ability buffs), EHP against an attacker's penetration, AA and ability damage against a defender, matchup(a, b) both ways
+    │   ├── matchup.ts        # combat stats (situational + ability buffs), EHP against an attacker's penetration and debuffs, AA (with defender damage reductions) and ability damage against a defender, matchup(a, b) both ways
     │   ├── build.ts          # calculateBuild(champion, level, items, runePage?, stacks?, role?, itemEffects?)
     │   └── fixtures.ts       # small hand-written test fixtures
     ├── components/           # statMeta.ts (stat labels/formatting/colour kinds), ChampionPicker, ItemPicker (in-game-shop layout, see features/item-shop.md), StatFilterSidebar (stat group toggles + scope switch, shared by ItemPicker and the Items page), RolePicker, RunePagePicker, StacksPanel, ItemEffectsPanel, AbilityList (abilities on both pages), AbilityBuildPanel (ranks / target (custom or a setup) / buff stacks), BuildEditor (full editor for one build setup, used for you and each enemy), MatchupPanel (one card per enemy, see features/enemies.md), NumberField (number input keeping typed text), LevelSlider, Status, ErrorBoundary

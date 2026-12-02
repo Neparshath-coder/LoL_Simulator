@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import type { StatBlock } from '../types';
 import { makeItem } from './fixtures';
-import { DEFAULT_GOLD_VALUES, GOLD_REFERENCES, deriveGoldValues, deriveGoldValuesReport, goldEfficiency, outdatedStatsOf, statGoldValue } from './goldValues';
+import { emptyStats } from './stats';
+import { DEFAULT_GOLD_VALUES, GOLD_REFERENCES, deriveGoldValues, deriveGoldValuesReport, goldEfficiency, goldEfficiencyWithPassives, outdatedStatsOf, statGoldValue } from './goldValues';
 
 const refs = [
   makeItem('Long Sword', 350, { attackDamage: 10 }),
@@ -214,5 +215,24 @@ describe('not-yet-derived dependencies', () => {
     const r = deriveGoldValuesReport(items);
     expect(r.fallbacks).toEqual([]);
     expect(r.approximations).toEqual([]);
+  });
+});
+
+describe('goldEfficiencyWithPassives', () => {
+  const item = makeItem('X', 1000, { abilityPower: 10 });
+  const values = { abilityPower: 20, mana: 1, hp: 2 };
+  const none = emptyStats();
+  it('equals plain efficiency without passive stats', () => {
+    expect(goldEfficiencyWithPassives(item, none, values)).toBeCloseTo(goldEfficiency(item, values));
+  });
+  it('unvalued stats do not change it', () => {
+    expect(goldEfficiencyWithPassives(item, { ...none, manaRegen: 25, basicAbilityHaste: 25, hpRegen: 4 }, values)).toBeCloseTo(goldEfficiency(item, values));
+  });
+  it('mana, AP and HP count', () => {
+    const e = goldEfficiencyWithPassives(item, { ...none, mana: 300, abilityPower: 30, hp: 100 }, values);
+    expect(e).toBeCloseTo(((10 * 20 + 300 + 30 * 20 + 200) / 1000) * 100);
+  });
+  it('is 0 for free items', () => {
+    expect(goldEfficiencyWithPassives(makeItem('F', 0, { abilityPower: 10 }), none, values)).toBe(0);
   });
 });

@@ -13,7 +13,7 @@ import { emptyStats } from './stats';
 const annie = buildChampionAbilities({ championId: 'Annie', version: '1', patchFolder: '16.23', dd: annieFixture.dd, cd: annieFixture.cd });
 const stats = (p: Partial<StatBlock>): StatBlock => ({ ...emptyStats(), ...p });
 const combat = (p: Partial<StatBlock>, as = 1): CombatStats => ({ total: stats(p), attackSpeed: as });
-const shield = (type: ShieldLine['type'], final: number): ShieldLine => ({ id: type + final, itemName: 'X', name: 'X', type, raw: final, final, scaled: true });
+const shield = (type: ShieldLine['type'], final: number): ShieldLine => ({ id: type + final, itemName: 'X', name: 'X', type, raw: final, final, scaled: true, lowHealth: false });
 
 const champion: Champion = {
   id: 'Test', key: '1', name: 'Test', title: '', tags: [], image: 'Test.png',

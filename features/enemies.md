@@ -72,7 +72,16 @@ current HP = 100 %. Unknown / mixed damage types stay unreduced and are marked, 
 - EHP against an attacker: `HP / damageMultiplier(effectiveResist(...))`; true damage EHP = HP;
   with shields: `(HP + shields of that type) / multiplier`.
 - Auto-attack damage per hit: `AD × (1 + critChance × (critDamage − 1))` (crit chance capped
-  at 1) × physical multiplier; AA DPS = per hit × attacks per second.
+  at 1) before armor. After armor, normal and crit hits are reduced separately by the defender's
+  Randuin's / Warden's Mail / Plated Steelcaps and averaged (formula in `item-effects.md`, *Damage
+  reduction*); item on-hit damage (Recurve Bow, BotRK, Kraken Slayer, …) is added per hit, each line
+  after its own resist (not reduced by Steelcaps / Warden's / Randuin's); AA DPS = per hit × attacks
+  per second, slowed by the defender's Frozen Heart (`item-effects.md`, *On-hit damage*).
+- Spellblade (Sheen line): an extra row with the damage per proc before and after the matching
+  resist; not added to AA DPS.
+- Attacker debuffs (Black Cleaver armor reduction before penetration, Abyssal Mask +12 % magic
+  damage) change the damage and the defender's EHP against that attacker (`item-effects.md`,
+  *Enemy debuffs*).
 - Ability damage: `abilityDamage` / `abilityDps` from `abilities.ts` with an `AbilityContext`
   whose `total` / `attackSpeed` are the attacker's combat stats and whose `target` is the defender.
 
@@ -107,6 +116,7 @@ editable. Removing the selected enemy switches back to Custom.
 
 ## Not included
 
-No full fight simulation (rotations, time-to-kill, item damage passives, on-hit effects);
-enemy damage-reduction passives (Plated Steelcaps, Randuin's) are not applied; enemies are
+No full fight simulation (rotations, time-to-kill, burns and other non-attack item damage, champion
+on-hit passives, Spellblade proc rate);
+debuffs that build up over a fight (today they are at full strength); enemies are
 not saved in the URL. See `TODO.md`.

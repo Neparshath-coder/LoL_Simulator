@@ -26,6 +26,8 @@ export interface AbilityContext {
   target?: TargetInputs;
   /** Stack counter for buff-stack based values (default 1). */
   stacks?: number;
+  /** The target takes this fraction more magic damage after resists (Abyssal Mask Unmake 0.12, default 0). */
+  targetMagicDamageTaken?: number;
 }
 
 const clampIndex = (i: number, len: number): number => Math.max(0, Math.min(len - 1, i));
@@ -273,7 +275,8 @@ export function damageAfterResist(amount: number, type: DamageType | undefined, 
     return amount * damageMultiplier(r);
   }
   const r = effectiveResist(t.magicResist, ctx.total.magicPenPercent, ctx.total.magicPenFlat);
-  return amount * damageMultiplier(r);
+  const taken = ctx.targetMagicDamageTaken ?? 0;
+  return taken > 0 ? amount * damageMultiplier(r) * (1 + taken) : amount * damageMultiplier(r);
 }
 
 /** Heal and shield amounts are scaled by the build's heal and shield power. */

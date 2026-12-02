@@ -2,7 +2,7 @@ import { useMemo } from 'react';
 import type { Champion, StatBlock } from '../types';
 import type { BuildWithAbilityBuffs } from '../engine/abilityBuffs';
 import type { BuildResult } from '../engine/build';
-import { calculateSetup, setupBuffContribution, withAbilityBuffs, type BuildSetup } from '../engine/buildSetup';
+import { calculateSetup, setupBuffContribution, setupOnHitInputs, withAbilityBuffs, type BuildSetup } from '../engine/buildSetup';
 import { applyChampionStatOverrides } from '../engine/champion';
 import { combatStats, makeSide, type CombatStats, type MatchupSide } from '../engine/matchup';
 import { useChampionAbilities, type ChampionAbilitiesState } from './abilities';
@@ -45,8 +45,8 @@ export function useSetupComputed(setup: BuildSetup | null): SetupComputed {
   const withBuffs = useMemo(() => (result && contribution ? withAbilityBuffs(result, contribution) : null), [result, contribution]);
   const combat = useMemo(() => (result && contribution ? combatStats(result, contribution) : null), [result, contribution]);
   const side = useMemo(
-    () => (result && combat && setup ? makeSide(result, combat, abilities, setup.abilityRanks, setup.target.stacks) : null),
-    [result, combat, abilities, setup?.abilityRanks, setup?.target.stacks],
+    () => (result && combat && setup && champion ? makeSide(result, combat, abilities, setup.abilityRanks, setup.target.stacks, setupOnHitInputs(setup, champion)) : null),
+    [result, combat, abilities, champion, setup?.abilityRanks, setup?.target.stacks, setup?.slots, setup?.elixir, setup?.role, setup?.roleQuestCompleted, setup?.itemEffectInputs],
   );
   return { champion, result, abilitiesState, contribution, withBuffs, combat, side };
 }

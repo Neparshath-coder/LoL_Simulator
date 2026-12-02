@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { Rune, RuneTree } from '../types';
 import { testChampion } from './fixtures';
 import {
-  STAT_SHARDS, findRune, flatRuneStats, parseRevitalize, adaptiveType, emptyRunePage, hasAnyShard, healthScalingAt, isCompleteRunePage, isValidRunePage,
+  STAT_SHARDS, findRune, flatRuneStats, parseRevitalize, parseRevitalizeLowHealth, revitalizeLowHealthAmp, adaptiveType, emptyRunePage, hasAnyShard, healthScalingAt, isCompleteRunePage, isValidRunePage,
   pickPrimaryRune, pickSecondaryRune, pickShard, plainText, setPrimaryTree, setSecondaryTree, shardAmountText, shardStats,
 } from './runes';
 import { emptyStats } from './stats';
@@ -262,5 +262,23 @@ describe('flatRuneStats', () => {
     const broken: RuneTree[] = [{ ...revTrees[0], slots: [[rune(101)], [{ ...revRune, longDesc: 'x' }], [], []] }];
     const page = { ...emptyRunePage(), primaryRuneIds: [8453, null, null] };
     expect(flatRuneStats(page, broken).healShieldPower).toBe(0);
+  });
+});
+
+describe('parseRevitalizeLowHealth', () => {
+  it('reads 10% / 40% from the real 16.23.1 text', () => {
+    const r = parseRevitalizeLowHealth(REVITALIZE)!;
+    expect(r.amp).toBeCloseTo(0.1);
+    expect(r.threshold).toBeCloseTo(0.4);
+  });
+  it('returns null for garbage', () => {
+    expect(parseRevitalizeLowHealth('')).toBeNull();
+    expect(parseRevitalizeLowHealth('Gain 5% Armor.')).toBeNull();
+    expect(parseRevitalizeLowHealth(undefined as unknown as string)).toBeNull();
+  });
+  it('revitalizeLowHealthAmp is 0 without the rune and 0.1 with it', () => {
+    expect(revitalizeLowHealthAmp(emptyRunePage(), revTrees)).toBe(0);
+    const page = { ...emptyRunePage(), primaryTreeId: 1, primaryRuneIds: [null, 8453, null] };
+    expect(revitalizeLowHealthAmp(page, revTrees)).toBeCloseTo(0.1);
   });
 });

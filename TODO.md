@@ -19,11 +19,10 @@ rejected (moved to `BADIDEAS.md` with the reason).
 - [ ] Stat-per-level charts (line chart of a stat from level 1 to 18)
 - [ ] Shareable build URLs (encode champion/level/items in the query string)
 - [ ] Patch selector (load an older Data Dragon version) and patch-to-patch diff
-- [ ] Item passives not yet modelled: heals (Protoplasm Harness, Death's Dance), damage reduction (Plated Steelcaps, Randuin's), enemy debuffs (Black Cleaver, Abyssal Mask), Rod of Ages level-up, Spirit Visage health regen
-- [ ] On-hit effect damage from items (Muramana Shock, Blade of the Ruined King, Nashor's Tooth, Wit's End, Recurve Bow, Kraken Slayer, Spellblade items, …) and champion on-hit passives, added to auto-attack DPS and to the matchup damage after resistances
-- [ ] Show permanent item passive stats (hastes, regen) on the Items page and value them for gold efficiency
-- [ ] Exact per-level tables for level-scaled item shields (currently linear 1–18, approx.)
-- [ ] Revitalize's extra 10 % heal/shield below 40 % health for Lifeline shields
+- [ ] Champion on-hit passives (Vayne Silver Bolts, Kai'Sa Plasma, Varus Blight, …) added to auto-attack DPS and matchups, like item on-hit damage
+- [ ] Muramana Shock on ability damage (4 % / 3 % max mana once per cast vs champions) in ability rows
+- [ ] Statikk Shiv / Runaan's Hurricane multi-target damage, Spellblade side effects (Lich Bane attack speed, Bloodsong damage amp, Dusk and Dawn repeat on-hit)
+- [ ] Read item level curves (`mItemCalculations`) from Community Dragon at runtime instead of constants; `items.cdtb.bin.json` is 16 MB, so this needs a smaller extract (e.g. a build-time script) first
 - [ ] Include item passive sliders and situational toggles in shareable build URLs
 - [ ] Level-scaled attack range from champion passives (Tristana Draw a Bead grows with level, Kayle Divine Ascent range increase at level 6+); Data Dragon's `attackrange` is only the level-1 value, so the passive numbers need to be parsed or documented as constants
 - [ ] Exact Rengar trophy bonus AD table (wiki and Community Dragon only give 1 % – 36 %; currently (n+1)² %)
@@ -33,9 +32,9 @@ rejected (moved to `BADIDEAS.md` with the reason).
 - [ ] Effective HP against an enemy's damage mix (weight physical / magic / true by their AA + ability DPS split)
 - [ ] Include enemy setups in shareable build URLs
 - [ ] "Copy my build" button for an enemy setup (start an enemy from your current build)
-- [ ] Enemy damage-reduction passives in matchups (Plated Steelcaps vs autos, Randuin's crit reduction)
-- [ ] Armor / magic resist reduction (Black Cleaver, Abyssal Mask) applied to the enemy in matchups
 - [ ] Model Black Cleaver Carve and Bloodletter's Curse Vile Decay as real resist **reduction** that builds up over a fight (not the full effect from the first hit); today they only count toward the one-percent-penetration-item limit
+- [ ] Apply your own enemy debuffs (Black Cleaver Carve, Abyssal Mask Unmake) to the **Custom** ability target in the build calculator too (today only matchups use them)
+- [ ] Health regen from runes / role / stacks in total `hpRegen` (today only base, base regen % and item regen are summed, so Spirit Visage's ×1.25 misses them)
 - [ ] Teammates in matchups: add allies whose items/abilities debuff the enemy (Black Cleaver shred, Abyssal Mask, Imperial Mandate, ...) and apply those effects to the damage you deal
 - [ ] Hand-written corrections for abilities the generic Community Dragon parser shows as "unparsed" (e.g. `src/engine/abilityOverrides.ts`, documented with wiki source)
 - [ ] Include ability ranks, target inputs and ability buff toggles in shareable build URLs

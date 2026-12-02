@@ -1,15 +1,17 @@
 import type { Champion, Item, Role, RuneTree, StatBlock } from '../types';
+import { effectiveResist, type TargetInputs } from './abilities';
 import { ATTACK_SPEED_CAP, attackSpeed, attackSpeedRatioOf, championStatsAtLevel, clampLevel } from './champion';
 import { autoAttackDps, damageMultiplier, damageReduction, effectiveHp } from './derived';
 import {
-  applyEffects, applyLate, computeShields, cooldownReduction, effectLines, emptyItemEffectInputs, isMelee, resolveEffects, shieldTotal,
-  type EffectContext, type ExtraStats, type ItemEffectInputs, type ItemEffectLine, type ShieldLine,
+  applyEffects, applyLate, computeHeals, computeShields, cooldownReduction, effectLines, emptyItemEffectInputs, healTotal, hpRegenMultiplier, isMelee, resolveEffects, rodOfAgesLevelUp, shieldTotal,
+  type EffectContext, type ExtraStats, type HealLine, type ItemEffectInputs, type ItemEffectLine, type ShieldLine,
 } from './itemEffects';
 import { applyMoveSpeedSoftCap, moveSpeedBeforeCaps } from './moveSpeed';
+import { onHitAfterResist, onHitLines, phantomHitActive, procAfterResist, spellbladeProc, type OnHitLine, type SpellbladeProc } from './onHit';
 import { permanentRuneStats, type RuneEffectNote } from './runeEffects';
 import { maxLevelForRole, roleStats } from './roles';
 import { sumItemStats, totalGold } from './items';
-import { FALLBACK_SHARD_VALUES, adaptiveType, emptyRunePage, flatRuneStats, shardStats, type RunePage, type ShardValues } from './runes';
+import { FALLBACK_SHARD_VALUES, adaptiveType, emptyRunePage, flatRuneStats, revitalizeLowHealthAmp, shardStats, type RunePage, type ShardValues } from './runes';
 import { stackStats, type StackEffectLine, type StackInputs } from './stacks';
 import { STAT_KEYS, addStats, emptyStats } from './stats';
 
@@ -25,8 +27,37 @@ export interface DerivedMetrics {
   summonerCooldownReduction: number;
 }
 
+/** On-hit damage and Spellblade of a build (see onHit.ts). `vsTarget` is null when no target was given. */
+export interface OnHitMetrics {
+  lines: OnHitLine[];
+  /** Average on-hit damage per attack by type and in total (before resists, Kraken proc / 3, Phantom Hit x4/3). */
+  physical: number;
+  magic: number;
+  onHitPerHit: number;
+  /** Attack damage per hit with the average crit (before resists), the existing auto-attack metric without the attack speed. */
+  attackPerHit: number;
+  /** (attackPerHit + onHitPerHit) x attacks per second, before resists. */
+  autoAttackDpsWithOnHit: number;
+  spellblade: SpellbladeProc | null;
+  vsTarget: null | {
+    /** Damage taken multipliers of the target after the build's penetration. */
+    physicalMultiplier: number;
+    magicMultiplier: number;
+    attackPerHit: number;
+    onHitPerHit: number;
+    perHit: number;
+    /** Auto attack DPS with on-hit after resists. */
+    dps: number;
+    /** Spellblade proc after resists (null without a Spellblade item). */
+    spellbladePerProc: number | null;
+  };
+}
+
 export interface BuildResult {
+  /** Effective level (the chosen level plus the Rod of Ages level-up). */
   level: number;
+  /** Levels gained from Rod of Ages (0 or 1). */
+  levelBonus: number;
   /** Champion at level, no items. */
   base: StatBlock;
   /** Sum of the items' stats plus the permanent item passives (see itemEffects.ts). */
@@ -74,8 +105,15 @@ export interface BuildResult {
   situationalAttackSpeedDelta: number;
   /** Shields of enabled situational effects (raw and final). */
   shields: ShieldLine[];
-  /** Derived metrics with the situational stats; EHP also with all enabled shields up. */
-  situationalDerived: DerivedMetrics & { ehpPhysicalWithShields: number; ehpMagicWithShields: number };
+  /** Self heals of enabled situational effects (raw and final). */
+  heals: HealLine[];
+  /** Derived metrics with the situational stats; EHP also with all enabled shields (and heals) up. */
+  /** On-hit damage and Spellblade with the normal (non-situational) stats; `vsTarget` filled when `onHitTarget` was given. */
+  onHit: OnHitMetrics;
+  situationalDerived: DerivedMetrics & {
+    ehpPhysicalWithShields: number; ehpMagicWithShields: number;
+    ehpPhysicalWithShieldsAndHeals: number; ehpMagicWithShieldsAndHeals: number;
+  };
 }
 
 export interface StacksArg {
@@ -102,9 +140,14 @@ export function calculateBuild(
   roleArg?: RoleArg,
   itemEffectInputs?: ItemEffectInputs,
   shardValues: ShardValues = FALLBACK_SHARD_VALUES,
+  onHitTarget?: TargetInputs,
 ): BuildResult {
   const role: Role = roleArg?.role ?? 'none';
-  const lvl = clampLevel(level, maxLevelForRole(role, roleArg?.questCompleted ?? true));
+  const maxLevel = maxLevelForRole(role, roleArg?.questCompleted ?? true);
+  const chosenLevel = clampLevel(level, maxLevel);
+  // Rod of Ages at max stacks: +1 level (keeps the role's level cap). Everything below uses the effective level.
+  const levelBonus = rodOfAgesLevelUp(items, itemEffectInputs ?? emptyItemEffectInputs()) && chosenLevel < maxLevel ? 1 : 0;
+  const lvl = chosenLevel + levelBonus;
   const base = championStatsAtLevel(champion, lvl);
   const itemStats = sumItemStats(items);
   const adaptive = adaptiveType(champion, itemStats);
@@ -112,10 +155,12 @@ export function calculateBuild(
   let runeNotes: RuneEffectNote[] = [];
   let jackStacks: number | null = null;
   let moveSpeedEffectiveness = 0;
+  let lowHealthAmp = 0;
   if (runePage && stacksArg) {
     Object.assign(fromRunes, addStats(fromRunes, flatRuneStats(runePage, stacksArg.runeTrees)));
     const perm = permanentRuneStats(runePage, stacksArg.runeTrees, lvl, itemStats, adaptive);
     Object.assign(fromRunes, addStats(fromRunes, perm.stats));
+    lowHealthAmp = revitalizeLowHealthAmp(runePage, stacksArg.runeTrees);
     runeNotes = perm.notes;
     jackStacks = perm.jackStacks;
     moveSpeedEffectiveness = perm.moveSpeedBonusEffectiveness;
@@ -169,12 +214,14 @@ export function calculateBuild(
     fromItems = addStats(fromItems, late.add);
     const total = addStats(addStats(addStats(addStats(base, fromItems), fromRunes), fromStacks), fromRole);
     total.moveSpeed = moveSpeed;
-    total.hpRegen = base.hpRegen * (1 + fromItems.baseHpRegenPercent) + fromItems.hpRegen;
+    // Spirit Visage multiplies the total health regen (after the role step).
+    total.hpRegen = (base.hpRegen * (1 + fromItems.baseHpRegenPercent) + fromItems.hpRegen) * hpRegenMultiplier(resolved);
     total.manaRegen = base.manaRegen * (1 + fromItems.baseManaRegenPercent) + fromItems.manaRegen;
     const asUncapped = baseAS + asRatio * total.bonusAttackSpeed;
     const as = attackSpeed(baseAS, total.bonusAttackSpeed, ATTACK_SPEED_CAP, asRatio);
     const summaries = new Map([...passes.summaries, ...late.summaries]);
-    return { fromItems, fromRole, total, moveSpeedUncapped, as, asUncapped, extras: passes.extras, summaries };
+    const extras = { ...passes.extras, lowHealthHealShieldAmp: lowHealthAmp };
+    return { fromItems, fromRole, total, moveSpeedUncapped, as, asUncapped, extras, summaries };
   };
 
   const derivedOf = (total: StatBlock, as: number, extras: ExtraStats): DerivedMetrics => ({
@@ -194,9 +241,11 @@ export function calculateBuild(
   for (const k of STAT_KEYS) situational[k] = sit.total[k] - normal.total[k];
 
   const shields = computeShields(resolved, sit.total, base, sit.extras);
+  const heals = computeHeals(resolved, sit.total, base, sit.extras);
 
   return {
     level: lvl,
+    levelBonus,
     base,
     items: normal.fromItems,
     runes: fromRunes,
@@ -221,10 +270,49 @@ export function calculateBuild(
     situationalAttackSpeed: sit.as,
     situationalAttackSpeedDelta: sit.as - normal.as,
     shields,
+    heals,
+    onHit: onHitMetrics(items, normal.total, base, lvl, normal.as, isMelee(champion), itemEffectInputs ?? emptyItemEffectInputs(), onHitTarget),
     situationalDerived: {
       ...derivedOf(sit.total, sit.as, sit.extras),
       ehpPhysicalWithShields: (sit.total.hp + shieldTotal(shields, 'physical')) / damageMultiplier(sit.total.armor),
       ehpMagicWithShields: (sit.total.hp + shieldTotal(shields, 'magic')) / damageMultiplier(sit.total.magicResist),
+      ehpPhysicalWithShieldsAndHeals: (sit.total.hp + shieldTotal(shields, 'physical') + healTotal(heals)) / damageMultiplier(sit.total.armor),
+      ehpMagicWithShieldsAndHeals: (sit.total.hp + shieldTotal(shields, 'magic') + healTotal(heals)) / damageMultiplier(sit.total.magicResist),
     },
+  };
+}
+
+/**
+ * On-hit damage and Spellblade of a build from its final stats. Physical on-hit uses the same armor multiplier as the attack
+ * (after the build's armor penetration and lethality), magic on-hit the magic resist multiplier after magic penetration.
+ * On-hit is not crit-multiplied. Pure; the UI calls it again with the effective target (selected enemy or custom).
+ */
+export function onHitMetrics(
+  items: ReadonlyArray<Item>, total: StatBlock, base: StatBlock, level: number, attackSpeedValue: number, melee: boolean,
+  inputs: ItemEffectInputs, target?: TargetInputs,
+): OnHitMetrics {
+  const attacker = {
+    baseAd: base.attackDamage, bonusAd: Math.max(0, total.attackDamage - base.attackDamage), ap: total.abilityPower,
+    maxHp: total.hp, maxMana: total.mana, critChance: total.critChance,
+  };
+  const r = onHitLines(items, attacker, melee, level, phantomHitActive(items, inputs), target ? { maxHp: target.maxHp, currentHpPercent: target.currentHpPercent } : undefined);
+  const spell = spellbladeProc(items, attacker);
+  const chance = Math.min(1, Math.max(0, total.critChance));
+  const attackPerHit = total.attackDamage * (1 + chance * (total.critDamage - 1));
+  let vsTarget: OnHitMetrics['vsTarget'] = null;
+  if (target) {
+    const physicalMultiplier = damageMultiplier(effectiveResist(target.armor, total.armorPenPercent, total.lethality));
+    const magicMultiplier = damageMultiplier(effectiveResist(target.magicResist, total.magicPenPercent, total.magicPenFlat));
+    const attackAfter = attackPerHit * physicalMultiplier;
+    const onHitAfter = onHitAfterResist(r, physicalMultiplier, magicMultiplier);
+    vsTarget = {
+      physicalMultiplier, magicMultiplier, attackPerHit: attackAfter, onHitPerHit: onHitAfter, perHit: attackAfter + onHitAfter,
+      dps: (attackAfter + onHitAfter) * attackSpeedValue,
+      spellbladePerProc: spell ? procAfterResist(spell, physicalMultiplier, magicMultiplier) : null,
+    };
+  }
+  return {
+    lines: r.lines, physical: r.physical, magic: r.magic, onHitPerHit: r.total, attackPerHit,
+    autoAttackDpsWithOnHit: (attackPerHit + r.total) * attackSpeedValue, spellblade: spell, vsTarget,
   };
 }

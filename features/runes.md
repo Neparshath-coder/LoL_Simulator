@@ -138,8 +138,10 @@ every field was parsed from the patch folder (not from `latest`).
   |---|---|---|
   | Revitalize (`Revitalize`) | `Gain P% Heal and Shield Power` | `healShieldPower` += P / 100 |
 
-  Revitalize's extra 10 % on targets below 40 % health depends on the situation and is not
-  added.
+  Revitalize's low-health bonus is not a stat: `parseRevitalizeLowHealth(html)` reads
+  "… 10% … below 40% …" from `longDesc` (→ `{ amp: 0.10, threshold: 0.40 }`, null when the text
+  cannot be read; then no bonus) and it is applied **only to item shields that trigger at low
+  health** (Lifeline, below 30 % health ≤ 40 %), see `item-effects.md` → Shields.
 - **Permanent rune effects** (`src/engine/runeEffects.ts`, pure, unit-tested):
   `permanentRuneStats(page, trees, level, itemStats, adaptive)` returns
   `{ stats, moveSpeedBonusEffectiveness, jackStacks, notes }`. The stats are added to the

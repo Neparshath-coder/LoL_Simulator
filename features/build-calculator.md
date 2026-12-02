@@ -48,6 +48,8 @@ support it.
 5. Stacks: `StacksPanel` with a game time slider, kills, assists, out of combat and one slider per stacking rune (e.g. Conqueror). Gathering Storm reads the game time. Kill-based runes (Relentless Hunter, Ultimate Hunter, Grisly Mementos), items (Mejai's, Dark Seal, Hubris, Gluttonous Greaves) and champion passives (Rengar, Veigar, Bel'Veth, Swain) read the kill input. See `stacks.md`.
 6. Output: table with columns **Base (level)**, **From items**, **From runes** (only when a rune stat is non-zero), **From stacks** (only when non-zero), **From role** (only when non-zero), **Total** for every stat,
    plus an extra row with final attack speed (attacks/s, `base AS + ratio × bonus AS`, capped at 2.5) and a derived-metrics panel (EHP physical/magic, damage reduction, AA DPS) and the build's total gold.
+   Below it an **On-hit** list (item on-hit lines, AA DPS with on-hit against the Custom ability target)
+   and the Spellblade proc, see `item-effects.md`, *On-hit damage*.
    When ability self-buffs are checked, **From abilities** and **Total (with abilities)** columns are added.
 7. Abilities: `AbilityBuildPanel` + `AbilityList` below the derived metrics — manual rank per slot with non-blocking warnings, target armor / MR / max HP / current HP % (Custom) or an enemy as target, buff stacks, every ability evaluated for the build (cooldown after haste, DPS, DPS while active, damage after resistances) and self-buff checkboxes. See `abilities.md`.
    Output (6) and abilities (7) sit in one collapsible **Stats and abilities** section (`<details>`, open by default).

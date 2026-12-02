@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { calculateBuild } from './build';
 import { makeItem, testChampion } from './fixtures';
 import { sumItemStats, totalGold } from './items';
+import { DD_ITEM } from './itemEffects.fixtures';
 import { emptyRunePage } from './runes';
 import { emptyStackInputs } from './stacks';
 
@@ -147,6 +148,23 @@ describe('calculateBuild with Revitalize', () => {
   });
   it('keeps the old behaviour when the trees are omitted', () => {
     expect(calculateBuild(testChampion, 5, [], page).runes.healShieldPower).toBe(0);
+  });
+  it('applies the low-health bonus to Lifeline shields only', () => {
+    const maw = makeItem('Maw', 3100, { attackDamage: 60 }, { id: '3156', name: 'Maw of Malmortius', description: DD_ITEM['3156'].description });
+    const bt = makeItem('BT', 3400, { attackDamage: 80 }, { id: '3072', name: 'Bloodthirster', description: DD_ITEM['3072'].description });
+    const idol = makeItem('Idol', 800, { healShieldPower: 0.08 });
+    const items = [maw, bt, idol];
+    const without = calculateBuild(testChampion, 5, items);
+    const withRev = calculateBuild(testChampion, 5, items, page, stacks);
+    expect(withRev.extras.lowHealthHealShieldAmp).toBeCloseTo(0.1);
+    expect(without.extras.lowHealthHealShieldAmp).toBe(0);
+    const m0 = without.shields.find((s) => s.id === '3156:lifeline')!;
+    const m1 = withRev.shields.find((s) => s.id === '3156:lifeline')!;
+    expect(m1.lowHealth).toBe(true);
+    expect(m1.final).toBeCloseTo(m0.raw * 1.13 * 1.1);
+    const b1 = withRev.shields.find((s) => s.id === '3072:ichorshield')!;
+    expect(b1.lowHealth).toBe(false);
+    expect(b1.final).toBe(without.shields.find((s) => s.id === '3072:ichorshield')!.final);
   });
 });
 

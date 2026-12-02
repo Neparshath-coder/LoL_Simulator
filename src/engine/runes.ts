@@ -268,6 +268,30 @@ export function parseRevitalize(html: string): number | null {
   return Number.isFinite(v) ? v : null;
 }
 
+/**
+ * Revitalize low-health bonus: "Heals and shields you cast or receive are 10% stronger on targets below 40% health."
+ * -> { amp: 0.10, threshold: 0.40 } (fractions). Null when the text cannot be read.
+ */
+export function parseRevitalizeLowHealth(html: string): { amp: number; threshold: number } | null {
+  if (typeof html !== 'string') return null;
+  const m = /(?:heals?\s+and\s+shields?|shields?\s+and\s+heals?)[^.]*?(\d+(?:\.\d+)?)\s*%\s+stronger[^.]*?below\s+(\d+(?:\.\d+)?)\s*%\s+health/i.exec(plainText(html));
+  if (!m) return null;
+  const amp = parseFloat(m[1]) / 100;
+  const threshold = parseFloat(m[2]) / 100;
+  return Number.isFinite(amp) && Number.isFinite(threshold) && amp > 0 && threshold > 0 ? { amp, threshold } : null;
+}
+
+/** Revitalize low-health amp of the rune page (0 when Revitalize is not chosen or its text is unreadable). */
+export function revitalizeLowHealthAmp(page: RunePage, trees: ReadonlyArray<RuneTree>): number {
+  const ids = [page.keystoneId, ...page.primaryRuneIds, ...page.secondaryRuneIds];
+  for (const id of ids) {
+    if (id === null) continue;
+    const rune = findRune(trees, id);
+    if (rune?.key === 'Revitalize') return parseRevitalizeLowHealth(rune.longDesc)?.amp ?? 0;
+  }
+  return 0;
+}
+
 /** Stats of chosen runes that always give a stat (read from longDesc). Unreadable text adds 0. */
 export function flatRuneStats(page: RunePage, trees: ReadonlyArray<RuneTree>): StatBlock {
   const out = emptyStats();

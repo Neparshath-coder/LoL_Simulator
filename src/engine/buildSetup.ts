@@ -4,9 +4,11 @@
  */
 import type { Ability, Champion, Item, Role, RuneTree, StatBlock } from '../types';
 import { abilityBuffContribution, applyAbilityBuffs, type BuildWithAbilityBuffs } from './abilityBuffs';
-import { defaultRanks, type RankedSlot } from './abilityView';
+import { defaultRanks, toTargetInputs, type RankedSlot } from './abilityView';
 import { calculateBuild, type BuildResult } from './build';
-import { emptyItemEffectInputs, type ItemEffectInputs } from './itemEffects';
+import { emptyItemEffectInputs, isMelee, type ItemEffectInputs } from './itemEffects';
+import type { OnHitSideInputs } from './matchup';
+import { phantomHitActive } from './onHit';
 import { pickBlockReason } from './itemRules';
 import { hasBotBootsSlot, maxLevelForRole, pickItem, questBlockReason, rearrangeSlotsForRole } from './roles';
 import { emptyRunePage, type RunePage, type ShardValues } from './runes';
@@ -93,6 +95,7 @@ export function calculateSetup(setup: BuildSetup, champion: Champion, runeTrees:
     { role: setup.role, midBonusPercent, inJungle: setup.inJungle, questCompleted: setup.roleQuestCompleted },
     setup.itemEffectInputs,
     shardValues,
+    toTargetInputs(setup.target),
   );
 }
 
@@ -111,6 +114,12 @@ export function setupBuffContribution(setup: BuildSetup, result: BuildResult, ab
     },
     setup.checkedBuffs,
   );
+}
+
+/** Items, melee flag and Phantom Hit state for the on-hit damage of a matchup side. */
+export function setupOnHitInputs(setup: BuildSetup, champion: Champion): OnHitSideInputs {
+  const items = setupItems(setup);
+  return { items, melee: isMelee(champion), phantomHit: phantomHitActive(items, setup.itemEffectInputs) };
 }
 
 /** The build with the ability buffs, or null when the buffs add nothing. */

@@ -169,3 +169,12 @@ export function goldEfficiency(item: Pick<Item, 'stats' | 'gold'>, values: GoldV
   if (item.gold.total <= 0) return 0;
   return (statGoldValue(item.stats, values) / item.gold.total) * 100;
 }
+
+/**
+ * Stats-only gold efficiency including permanent item-only passive stats (see itemOnlyPassiveStats).
+ * Passive stats without a gold value (regen, basic / ultimate / summoner haste) change nothing.
+ */
+export function goldEfficiencyWithPassives(item: Pick<Item, 'stats' | 'gold'>, passive: StatBlock, values: GoldValues): number {
+  if (item.gold.total <= 0) return 0;
+  return ((statGoldValue(item.stats, values) + statGoldValue(passive, values)) / item.gold.total) * 100;
+}

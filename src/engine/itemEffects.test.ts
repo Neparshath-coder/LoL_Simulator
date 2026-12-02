@@ -5,7 +5,7 @@ import { damageMultiplier } from './derived';
 import { makeItem, testChampion } from './fixtures';
 import { DD_ITEM } from './itemEffects.fixtures';
 import * as fx from './itemEffects';
-import { clampSlider, differs, emptyItemEffectInputs, itemEffectSliders, lerpLevel, sliderValue, terminusLightPerStack } from './itemEffects';
+import { clampSlider, differs, emptyItemEffectInputs, itemEffectSliders, byLevelBreakpoints, byLevelInterpolation, sliderValue, terminusLightPerStack } from './itemEffects';
 
 /** Item with the real Data Dragon id, name and description and hand-picked stats. */
 function real(id: string, stats: Partial<StatBlock> = {}, description?: string): Item {
@@ -95,14 +95,34 @@ describe('parsers (real Data Dragon text, patch 16.23.1)', () => {
 });
 
 describe('helpers', () => {
-  it('interpolates linearly over levels 1-18', () => {
-    expect(lerpLevel(110, 280, 1)).toBe(110);
-    expect(lerpLevel(110, 280, 18)).toBe(280);
-    expect(lerpLevel(110, 280, 10)).toBeCloseTo(110 + (170 * 9) / 17);
-    expect(lerpLevel(110, 280, 99)).toBe(280);
+  it('byLevelInterpolation: linear 1 to 18, same slope to 20, clamped to 1..20', () => {
+    const f = (l: number): number => byLevelInterpolation(110, 280, l);
+    expect(f(1)).toBe(110);
+    expect(f(8)).toBeCloseTo(110 + (170 * 7) / 17);
+    expect(f(9)).toBeCloseTo(190);
+    expect(f(10)).toBeCloseTo(110 + (170 * 9) / 17);
+    expect(f(11)).toBeCloseTo(210);
+    expect(f(14)).toBeCloseTo(240);
+    expect(f(18)).toBe(280);
+    expect(f(19)).toBeCloseTo(290);
+    expect(f(20)).toBeCloseTo(300);
+    expect(f(25)).toBeCloseTo(300);
+    expect(f(0)).toBe(110);
+    expect(f(-3)).toBe(110);
+  });
+  it('byLevelBreakpoints: per level from the breakpoint on, one-step additions, clamped to 1..20', () => {
+    const bs = [{ level: 9, perLevel: 15 }];
+    const f = (l: number): number => byLevelBreakpoints(165, bs, l);
+    expect([1, 8, 9, 10, 11, 14, 18, 19, 20].map(f)).toEqual([165, 165, 180, 195, 210, 255, 315, 330, 345]);
+    expect(f(0)).toBe(165);
+    expect(f(30)).toBe(345);
+    const steps = [{ level: 11, additional: 1 }, { level: 14, additional: 1 }];
+    expect([1, 10, 11, 13, 14, 20].map((l) => byLevelBreakpoints(6, steps, l))).toEqual([6, 6, 7, 7, 8, 8]);
+    expect(byLevelBreakpoints(10, [{ level: 5, perLevel: 2, additional: 100 }], 6)).toBe(10 + 4 + 100);
+    expect(byLevelBreakpoints(10, [], 12)).toBe(10);
   });
   it('Terminus Light breakpoints', () => {
-    expect([1, 8, 9, 13, 14, 18].map(terminusLightPerStack)).toEqual([6, 6, 7, 7, 8, 8]);
+    expect([1, 8, 9, 10, 11, 13, 14, 18, 19, 20].map(terminusLightPerStack)).toEqual([6, 6, 6, 6, 7, 7, 8, 8, 8, 8]);
   });
 });
 
@@ -344,10 +364,11 @@ describe('situational column', () => {
     expect(jak.situational.armor).toBeCloseTo(13.5);
   });
 
-  it('level-scaled values are approx', () => {
+  it('level-scaled values follow the game curve (exact up to level 18)', () => {
     const r = calculateBuild(testChampion, 1, [real('2525', { hp: 600 })]);
-    expect(line(r, '2525:lifeline')).toMatchObject({ approx: true, source: 'wiki' });
+    expect(line(r, '2525:lifeline')).toMatchObject({ approx: false, source: 'wiki' });
     expect(r.situational.hp).toBeCloseTo(100);
+    expect(calculateBuild(testChampion, 9, [real('2525', { hp: 600 })]).situational.hp).toBeCloseTo(100 + (200 * 8) / 17);
     expect(calculateBuild(testChampion, 18, [real('2525', { hp: 600 })]).situational.hp).toBeCloseTo(300);
   });
 
@@ -393,18 +414,32 @@ describe('shields', () => {
     const lo = allOn(items).shields.find((s) => s.id === '3072:ichorshield')!;
     expect(lo.scaled).toBe(false);
     expect(lo.final).toBe(165);
-    expect(allOn(items, testChampion, 18).shields.find((s) => s.id === '3072:ichorshield')!.final).toBeCloseTo(345);
+    expect(allOn(items, testChampion, 9).shields.find((s) => s.id === '3072:ichorshield')!.final).toBeCloseTo(180);
+    expect(allOn(items, testChampion, 18).shields.find((s) => s.id === '3072:ichorshield')!.final).toBeCloseTo(315);
   });
 
   it('melee vs ranged shields and flat/level based types', () => {
     const hex = [real('3155', { attackDamage: 25, magicResist: 25 })];
     expect(allOn(hex).shields[0]).toMatchObject({ type: 'magic', raw: 110 });
     expect(allOn(hex, ranged).shields[0].raw).toBeCloseTo(82.5);
+    expect(allOn(hex, testChampion, 9).shields[0].raw).toBeCloseTo(190);
+    expect(allOn(hex, testChampion, 18).shields[0].raw).toBeCloseTo(280);
+    expect(allOn(hex, ranged, 18).shields[0].raw).toBeCloseTo(210);
+    expect(allOn(hex, ranged, 9).shields[0].raw).toBeCloseTo(142.5);
+    const bow = [real('6673', { attackDamage: 55 })];
+    expect(allOn(bow, testChampion, 9).shields[0].raw).toBeCloseTo(430);
+    expect(allOn(bow, ranged, 1).shields[0].raw).toBeCloseTo(320);
+    expect(allOn(bow, ranged, 9).shields[0].raw).toBeCloseTo(344);
+    expect(allOn(bow, ranged, 18).shields[0].raw).toBeCloseTo(560);
+    expect(allOn([real('3190', { hp: 200 })], testChampion, 1).shields[0].raw).toBeCloseTo(290);
+    expect(allOn([real('3190', { hp: 200 })], testChampion, 9).shields[0].raw).toBeCloseTo(297);
     expect(allOn([real('6673', { attackDamage: 55 })], testChampion, 18).shields[0]).toMatchObject({ type: 'all', raw: 700 });
     expect(allOn([real('3190', { hp: 200 })], testChampion, 18).shields[0].raw).toBeCloseTo(360);
     expect(allOn([real('2504', { hp: 400 })]).shields[0].raw).toBeCloseTo(0.15 * 1000);
-    expect(allOn([real('3173')]).shields[0]).toMatchObject({ type: 'magic', raw: 100 });
-    expect(allOn([real('3174', { hp: 100 })]).shields[0]).toMatchObject({ type: 'physical', raw: 108 });
+    expect(allOn([real('3173')]).shields[0]).toMatchObject({ type: 'magic', raw: 90 });
+    expect(allOn([real('3173')], testChampion, 9).shields[0]).toMatchObject({ raw: 100 });
+    expect(allOn([real('3173')], testChampion, 18).shields[0]).toMatchObject({ raw: 190 });
+    expect(allOn([real('3174', { hp: 100 })]).shields[0]).toMatchObject({ type: 'physical', raw: 98 });
     expect(allOn([real('6692', { attackDamage: 60 })]).shields[0].raw).toBeCloseTo(150 + 0.4 * 60);
     expect(allOn([real('3053', { hp: 400 })]).shields.find((s) => s.id === '3053:lifeline')!.raw).toBeCloseTo(0.6 * 400);
   });
@@ -503,5 +538,50 @@ describe('slider helpers and situational deltas', () => {
     const r = calculateBuild(testChampion, 1, [real('2522', { abilityHaste: 10 })]);
     expect(differs(r.derived.basicCooldownReduction, r.situationalDerived.basicCooldownReduction)).toBe(true);
     expect(r.situational.abilityHaste).toBe(0);
+  });
+});
+
+describe('Revitalize low-health shield factor', () => {
+  const extras = { ...fx.emptyExtras(), healShieldAmp: 0.1, lowHealthHealShieldAmp: 0.1 };
+  it('applies only to scaled lowHealth shields', () => {
+    expect(fx.shieldFinal(100, 0.2, extras, true, true)).toBeCloseTo(100 * 1.2 * 1.1 * 1.1);
+    expect(fx.shieldFinal(100, 0.2, extras, true, false)).toBeCloseTo(100 * 1.2 * 1.1);
+    expect(fx.shieldFinal(100, 0.2, extras, false, true)).toBe(100);
+  });
+  it('Lifeline shields are flagged lowHealth, others are not', () => {
+    const items = ['3156', '3053', '3155', '6673', '3040', '3072', '6692', '2504', '3190'].map((id) => real(id, { hp: 400, mana: 1000 }));
+    const r = calculateBuild(testChampion, 11, items);
+    const flagged = r.shields.filter((s) => s.lowHealth).map((s) => s.id).sort();
+    expect(flagged).toEqual(['3040:lifeline', '3053:lifeline', '3155:lifeline', '3156:lifeline', '6673:lifeline']);
+    expect(r.shields.some((s) => !s.lowHealth)).toBe(true);
+  });
+});
+
+describe('itemOnlyPassiveStats', () => {
+  const p = (id: string) => fx.itemOnlyPassiveStats({ id, description: desc(id) });
+  it("Doran's Ring: 1 mana per second -> 5 per 5s", () => {
+    expect(p('1056').stats.manaRegen).toBe(5);
+    expect(p('1054').stats.hpRegen).toBe(4);
+  });
+  it('basic haste item', () => {
+    const r = p('3161');
+    expect(r.stats.basicAbilityHaste).toBe(25);
+    expect(r.stacked.basicAbilityHaste).toBe(0);
+  });
+  it('Tear: Manaflow max mana, stacked', () => {
+    const r = p('3070');
+    expect(r.stats.mana).toBe(360);
+    expect(r.stacked.mana).toBe(360);
+  });
+  it('Rod of Ages: max stacks x per-stack, stacked', () => {
+    const r = p('6657');
+    expect(r.stats.hp).toBe(100);
+    expect(r.stats.mana).toBe(300);
+    expect(r.stats.abilityPower).toBe(30);
+    expect(r.stacked.abilityPower).toBe(30);
+  });
+  it('item without permanent item-only passives has none', () => {
+    const r = p('3089');
+    expect(Object.values(r.stats).every((v) => v === 0)).toBe(true);
   });
 });

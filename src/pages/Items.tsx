@@ -4,11 +4,12 @@ import { formatValue, STAT_COLOR, STAT_ROWS, formatNumber, statClass } from '../
 import { itemImageUrl } from '../data/api';
 import { useGameData } from '../data/useGameData';
 import { STAT_GROUPS, filterItems, matchSelection, type FilterScope } from '../engine/itemFilters';
-import { deriveGoldValuesReport, goldEfficiency, outdatedStatsOf, type GoldFallbackReason } from '../engine/goldValues';
+import { deriveGoldValuesReport, goldEfficiency, goldEfficiencyWithPassives, outdatedStatsOf, type GoldFallbackReason } from '../engine/goldValues';
+import { itemOnlyPassiveStats } from '../engine/itemEffects';
 import { roleLabel } from '../engine/roles';
-import type { Item, StatKey } from '../types';
+import type { Item, StatBlock, StatKey } from '../types';
 
-type SortKey = 'name' | 'cost' | 'efficiency' | StatKey;
+type SortKey = 'name' | 'cost' | 'efficiency' | 'efficiencyPassive' | StatKey;
 
 export function Items() {
   const { items, version } = useGameData();
@@ -22,12 +23,16 @@ export function Items() {
   const goldReport = useMemo(() => deriveGoldValuesReport(items), [items]);
   const goldValues = goldReport.values;
   const withEff = useMemo(
-    () => items.map((item) => ({
+    () => items.map((item) => {
+      const passive = itemOnlyPassiveStats(item);
+      return {
       item,
       eff: goldEfficiency(item, goldValues),
+      passive,
+      effPassive: goldEfficiencyWithPassives(item, passive.stats, goldValues),
       hasStats: STAT_ROWS.some((r) => item.stats[r.key] !== 0),
       outdated: outdatedStatsOf(item, goldReport),
-    })),
+    }; }),
     [items, goldValues, goldReport],
   );
 
@@ -43,6 +48,7 @@ export function Items() {
       if (sort === 'name') return r.item.name;
       if (sort === 'cost') return r.item.gold.total;
       if (sort === 'efficiency') return r.eff;
+      if (sort === 'efficiencyPassive') return r.effPassive;
       return r.item.stats[sort];
     };
     filtered.sort((a, b) => {
@@ -65,6 +71,7 @@ export function Items() {
     { value: 'name', label: 'Name' },
     { value: 'cost', label: 'Cost' },
     { value: 'efficiency', label: 'Gold efficiency' },
+    { value: 'efficiencyPassive', label: 'Eff. + passives' },
     ...STAT_ROWS.map((r) => ({ value: r.key as SortKey, label: r.label })),
   ];
 
@@ -123,11 +130,12 @@ export function Items() {
               {header('name', 'Name')}
               {header('cost', 'Cost')}
               {header('efficiency', 'Efficiency*')}
+              {header('efficiencyPassive', 'Eff. + passives*')}
               <th>Stats</th>
             </tr>
           </thead>
           <tbody>
-            {rows.map(({ item, eff, outdated }) => (
+            {rows.map(({ item, eff, effPassive, passive, outdated }) => (
               <tr key={item.id}>
                 <td><img src={itemImageUrl(version!, item.image)} alt="" width={32} height={32} loading="lazy" /></td>
                 <td>{item.name}{scope === 'both' && matches.get(item.id)?.passiveOnly && (
@@ -140,7 +148,8 @@ export function Items() {
                   )}
                   {eff > 0 ? `${eff.toFixed(0)}%` : '-'}
                 </td>
-                <td className="small">{statSummary(item)}</td>
+                <td className="num">{effPassive > 0 ? `${effPassive.toFixed(0)}%` : '-'}</td>
+                <td className="small">{statSummary(item, passive)}</td>
               </tr>
             ))}
           </tbody>
@@ -150,18 +159,27 @@ export function Items() {
       <p className="muted small">
         * Efficiency counts stats only (passives and actives are not valued) and only stats with a
         known gold value (attack damage, ability power, armor, magic resist, health, mana, attack
-        speed, crit chance, move speed, ability haste).
+        speed, crit chance, move speed, ability haste). "Eff. + passives" also counts the permanent
+        item-only passive stats (fully stacked Manaflow and Rod of Ages); regen and basic / ultimate /
+        summoner spell haste have no gold value.
       </p>
     </section>
   );
 }
 
-function statSummary(item: Item): ReactNode {
-  return STAT_ROWS.filter((r) => item.stats[r.key] !== 0).map((r, i) => (
+function statSummary(item: Item, passive: { stats: StatBlock; stacked: StatBlock }): ReactNode {
+  const normal = STAT_ROWS.filter((r) => item.stats[r.key] !== 0).map((r) => (
     <span key={r.key}>
-      {i > 0 ? ', ' : ''}{formatValue(item.stats[r.key], r.format)} <span className={statClass(STAT_COLOR[r.key])}>{r.label.toLowerCase()}</span>
+      {formatValue(item.stats[r.key], r.format)} <span className={statClass(STAT_COLOR[r.key])}>{r.label.toLowerCase()}</span>
     </span>
   ));
+  const passives = STAT_ROWS.filter((r) => passive.stats[r.key] !== 0).map((r) => (
+    <span key={`p-${r.key}`}>
+      {formatValue(passive.stats[r.key], r.format)} <span className={statClass(STAT_COLOR[r.key])}>{r.label.toLowerCase()}</span>{' '}
+      <span className="muted">{passive.stacked[r.key] !== 0 ? '(passive, stacked)' : '(passive)'}</span>
+    </span>
+  ));
+  return [...normal, ...passives].flatMap((n, i) => (i > 0 ? [', ', n] : [n]));
 }
 
 const REASON_TEXT: Record<GoldFallbackReason, (name: string, version: string | null | undefined) => string> = {

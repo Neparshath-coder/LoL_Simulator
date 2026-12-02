@@ -18,7 +18,8 @@ import {
   type AbilityTargetState, type BuildSetup,
 } from '../engine/buildSetup';
 import { isConsumable, isElixir } from '../engine/itemFilters';
-import { differs, itemEffectSliders } from '../engine/itemEffects';
+import { onHitMetrics } from '../engine/build';
+import { ITEM, differs, isMelee, itemEffectSliders } from '../engine/itemEffects';
 import { pickBlockReason } from '../engine/itemRules';
 import { canPickItem, hasBotBootsSlot, maxLevelForRole, questBlockReason } from '../engine/roles';
 import { adaptiveType, findRune } from '../engine/runes';
@@ -27,6 +28,8 @@ import { STAT_KEYS } from '../engine/stats';
 import type { Item } from '../types';
 
 const SLOTS = MAIN_SLOTS;
+/** Kraken Slayer: its on-hit is a proc every third attack. */
+const KRAKEN_ID = ITEM.kraken;
 const pct1 = (f: number) => `${(f * 100).toFixed(1)}%`;
 /** Shows the situational value after an arrow when it differs from the normal one. */
 const withSit = (normal: string, sit: string, a: number, b: number) => (differs(a, b) ? `${normal} → ${sit} sit.` : normal);
@@ -71,6 +74,12 @@ export function BuildEditor({ setup, onChange, computed, target, targetOptions, 
     [result, target],
   );
 
+  // On-hit damage against the effective target (the selected enemy or the custom target), with the normal stats.
+  const onHit = useMemo(
+    () => (result && champion ? onHitMetrics(chosen, result.total, result.base, result.level, result.attackSpeed, isMelee(champion), itemEffectInputs, toTargetInputs(target)) : null),
+    [result, champion, chosen, itemEffectInputs, target],
+  );
+
   const showRunes = result ? STAT_KEYS.some((k) => result.runes[k] !== 0) : false;
   const showRole = result ? STAT_KEYS.some((k) => result.role[k] !== 0) : false;
   const showStacks = result ? STAT_KEYS.some((k) => result.stacks[k] !== 0) : false;
@@ -89,6 +98,11 @@ export function BuildEditor({ setup, onChange, computed, target, targetOptions, 
         ['Heal and shield (self / outgoing)', result.situationalExtras.healShieldAmp],
         ['Heals and shields received', result.situationalExtras.incomingHealShieldAmp],
         ['Basic cooldown progression', result.situationalExtras.basicCooldownProgression],
+        ['Damage from attacks taken (reduction)', -result.situationalExtras.attackDamageReduction],
+        ['Critical strike damage taken (reduction)', -result.situationalExtras.critDamageReduction],
+        ['Enemy armor (reduction before penetration)', -result.situationalExtras.targetArmorReduction],
+        ['Enemy magic damage taken', result.situationalExtras.targetMagicDamageTaken],
+        ['Enemy attack speed (slow)', -result.situationalExtras.targetAttackSpeedSlow],
       ] as [string, number][]).filter(([, v]) => v !== 0)
     : [];
 
@@ -104,6 +118,7 @@ export function BuildEditor({ setup, onChange, computed, target, targetOptions, 
             ) : 'Pick a champion'}
           </button>
           <LevelSlider level={level} onChange={(l) => onChange((s) => ({ ...s, level: l }))} max={maxLevel} />
+          {result && result.levelBonus > 0 && <span className="muted small">(+{result.levelBonus} Rod of Ages: level {result.level})</span>}
         </div>
         {champPickerOpen && (
           <ChampionPicker
@@ -169,7 +184,7 @@ export function BuildEditor({ setup, onChange, computed, target, targetOptions, 
               {abilitiesState.status === 'loading' && <p className="muted small">Loading level growth from Community Dragon&hellip;</p>}
               {abilitiesState.status === 'error' && <p className="muted small">Attack damage growth unavailable (Data Dragon reports 0).</p>}
               <table className="stat-table">
-                <thead><tr><th>Stat</th><th>Base (lvl {result.level})</th><th>From items</th>{showRole && <th>From role</th>}{showRunes && <th>From runes</th>}{showStacks && <th>From stacks</th>}<th>Total</th>{withBuffs && <th>From abilities</th>}{withBuffs && <th>Total (with abilities)</th>}{showSituational && <th>Situational</th>}{showSituational && <th>Total (situational)</th>}</tr></thead>
+                <thead><tr><th>Stat</th><th>Base (lvl {result.level}{result.levelBonus > 0 ? `, +${result.levelBonus} Rod of Ages` : ''})</th><th>From items</th>{showRole && <th>From role</th>}{showRunes && <th>From runes</th>}{showStacks && <th>From stacks</th>}<th>Total</th>{withBuffs && <th>From abilities</th>}{withBuffs && <th>Total (with abilities)</th>}{showSituational && <th>Situational</th>}{showSituational && <th>Total (situational)</th>}</tr></thead>
                 <tbody>
                   {STAT_ROWS.filter((r) => result.base[r.key] !== 0 || result.items[r.key] !== 0 || result.runes[r.key] !== 0 || result.stacks[r.key] !== 0 || result.role[r.key] !== 0 || result.total[r.key] !== 0 || differs(result.situational[r.key], 0) || (withBuffs?.buff[r.key] ?? 0) !== 0).map((r) => (
                     <tr key={r.key}>
@@ -219,10 +234,37 @@ export function BuildEditor({ setup, onChange, computed, target, targetOptions, 
                   <dt>Physical damage reduction</dt><dd>{cd(result.derived.damageReductionPhysical, result.situationalDerived.damageReductionPhysical)}</dd>
                   <dt>Magic damage reduction</dt><dd>{cd(result.derived.damageReductionMagic, result.situationalDerived.damageReductionMagic)}</dd>
                   <dt>Auto-attack DPS</dt><dd>{withSit(formatNumber(result.derived.autoAttackDps, 1), formatNumber(result.situationalDerived.autoAttackDps, 1), result.derived.autoAttackDps, result.situationalDerived.autoAttackDps)}</dd>
-                  <dt>Total gold</dt><dd>{formatNumber(result.totalGold)}</dd>
+                  {onHit && onHit.lines.length > 0 && onHit.vsTarget && (
+                  <>
+                    <dt>Auto-attack DPS with on-hit (before resists)</dt><dd>{formatNumber(onHit.autoAttackDpsWithOnHit, 1)}</dd>
+                    <dt>Auto-attack DPS with on-hit (vs target)</dt><dd>{formatNumber(onHit.vsTarget.dps, 1)}</dd>
+                  </>
+                )}
+                <dt>Total gold</dt><dd>{formatNumber(result.totalGold)}</dd>
                 </dl>
                 {result.moveSpeedUncapped > result.total.moveSpeed && (
                   <p className="muted small">Move speed soft-capped (raw {formatNumber(result.moveSpeedUncapped)}).</p>
+                )}
+                {onHit && (onHit.lines.length > 0 || onHit.spellblade) && (
+                  <>
+                    <h2>On-hit</h2>
+                    {onHit.lines.length > 0 && (
+                      <ul className="shield-list">
+                        {onHit.lines.map((l) => (
+                          <li key={l.itemId}>
+                            <strong>{l.itemName}</strong> ({l.name}, {l.damageType}): {l.itemId === KRAKEN_ID ? <>{formatNumber(l.perHit, 1)} every 3rd attack, average <strong>{formatNumber(l.avgPerHit, 1)}</strong></> : <>{formatNumber(l.perHit, 1)} per hit{differs(l.avgPerHit, l.perHit) && <>, average <strong>{formatNumber(l.avgPerHit, 1)}</strong> (Phantom Hit)</>}</>}
+                          </li>
+                        ))}
+                      </ul>
+                    )}
+                    {onHit.lines.length > 0 && (
+                      <dl><dt>Average on-hit per attack</dt><dd>{formatNumber(onHit.onHitPerHit, 1)}{onHit.vsTarget ? ` (${formatNumber(onHit.vsTarget.onHitPerHit, 1)} vs target)` : ''}</dd></dl>
+                    )}
+                    {onHit.spellblade && (
+                      <p className="small">Spellblade ({onHit.spellblade.itemName}): {formatNumber(onHit.spellblade.perProc, 1)} {onHit.spellblade.damageType} per proc{onHit.vsTarget && onHit.vsTarget.spellbladePerProc !== null ? ` (${formatNumber(onHit.vsTarget.spellbladePerProc, 1)} vs target)` : ''}, {onHit.spellblade.cooldown} s cooldown</p>
+                    )}
+                    <p className="muted small">On-hit damage is not multiplied by crits; Spellblade is not part of the DPS. The target is the one chosen for the abilities below.</p>
+                  </>
                 )}
                 <h2>Cooldowns</h2>
                 <dl>
@@ -233,7 +275,7 @@ export function BuildEditor({ setup, onChange, computed, target, targetOptions, 
                 {amps.length > 0 && (
                   <>
                     <h2>Damage and heal modifiers</h2>
-                    <dl>{amps.map(([label, v]) => (<Fragment key={label}><dt>{label}</dt><dd>+{(v * 100).toFixed(1)}%</dd></Fragment>))}</dl>
+                    <dl>{amps.map(([label, v]) => (<Fragment key={label}><dt>{label}</dt><dd>{v > 0 ? '+' : ''}{(v * 100).toFixed(1)}%</dd></Fragment>))}</dl>
                   </>
                 )}
                 {result.shields.length > 0 && (
@@ -244,6 +286,7 @@ export function BuildEditor({ setup, onChange, computed, target, targetOptions, 
                         <li key={sh.id}>
                           <strong>{sh.itemName}</strong> ({sh.type === 'all' ? 'all damage' : sh.type}): {formatNumber(sh.raw)}
                           {sh.scaled ? <> &rarr; <strong>{formatNumber(sh.final)}</strong></> : ' (not scaled)'}
+                          {sh.lowHealth && result.situationalExtras.lowHealthHealShieldAmp > 0 && <span className="muted small"> +Revitalize</span>}
                         </li>
                       ))}
                     </ul>
@@ -254,13 +297,31 @@ export function BuildEditor({ setup, onChange, computed, target, targetOptions, 
                     <p className="muted small">Assumes every enabled shield is up at once, with the situational stats.</p>
                   </>
                 )}
-                <p className="muted small">Theoretical values; only the passives and actives listed in Item passives are modelled (damage-only passives and heals are not).</p>
+                {result.heals.length > 0 && (
+                  <>
+                    <h2>Heals</h2>
+                    <ul className="shield-list">
+                      {result.heals.map((h) => (
+                        <li key={h.id}>
+                          <strong>{h.itemName}</strong> ({h.name}): {formatNumber(h.raw)} &rarr; <strong>{formatNumber(h.final)}</strong>
+                          {h.lowHealth && result.situationalExtras.lowHealthHealShieldAmp > 0 && <span className="muted small"> +Revitalize</span>}
+                        </li>
+                      ))}
+                    </ul>
+                    <dl>
+                      <dt>Effective HP with shields and heals (physical)</dt><dd>{formatNumber(result.situationalDerived.ehpPhysicalWithShieldsAndHeals)}</dd>
+                      <dt>Effective HP with shields and heals (magic)</dt><dd>{formatNumber(result.situationalDerived.ehpMagicWithShieldsAndHeals)}</dd>
+                    </dl>
+                    <p className="muted small">Assumes the whole heal lands during the fight, with the situational stats.</p>
+                  </>
+                )}
+                <p className="muted small">Theoretical values; only the passives and actives listed in Item passives are modelled (damage-only passives are not).</p>
                 <p className="muted small">Only stat shards, Revitalize and stacking runes (see Stacks) change the numbers; other runes are shown but not modelled.</p>
               </aside>
             </div>
             {abilityCtx && (
               <AbilityBuildPanel
-                state={abilitiesState} version={version!} level={result.level} ctx={abilityCtx}
+                state={abilitiesState} version={version!} level={level} ctx={abilityCtx}
                 ranks={setup.abilityRanks} onRanksChange={(r) => onChange((s) => ({ ...s, abilityRanks: r }))}
                 target={target} onTargetChange={(patch) => onChange((s) => ({ ...s, target: { ...s.target, ...patch } }))}
                 targetOptions={targetOptions} targetSource={setup.targetSource} onTargetSourceChange={onTargetSourceChange}

@@ -40,10 +40,18 @@ function DamageTable({ title, dir, defenderName, status }: { title: string; dir:
         <tbody>
           <tr>
             <td>Auto attack</td>
-            <td className="num">{formatNumber(aa.perHitAfterArmor, 1)}</td>
-            <td className="num">{formatNumber(aa.dpsAfterArmor, 1)}</td>
-            <td className="num">{pct(aa.fractionOfHp)}</td>
+            <td className="num">{formatNumber(aa.perHitWithOnHit, 1)}</td>
+            <td className="num">{formatNumber(aa.dpsWithOnHit, 1)}</td>
+            <td className="num">{pct(aa.fractionOfHpWithOnHit)}</td>
           </tr>
+          {dir.spellblade && (
+            <tr>
+              <td>{dir.spellblade.itemName} proc ({dir.spellblade.damageType}, {dir.spellblade.cooldown} s cooldown)</td>
+              <td className="num">{formatNumber(dir.spellblade.perProcAfterResist, 1)}</td>
+              <td className="num">-</td>
+              <td className="num">{pct(dir.spellblade.fractionOfHp)}</td>
+            </tr>
+          )}
           {dir.abilities.map((a) => (
             <tr key={a.id}>
               <td>{a.slot} {a.name}{a.group ? ` (${a.group})` : ''}{a.typeUnknown && <span className="muted small" title="Damage type unknown or mixed: not reduced by resists"> *</span>}</td>
@@ -55,6 +63,7 @@ function DamageTable({ title, dir, defenderName, status }: { title: string; dir:
         </tbody>
       </table>
       </div>
+      {aa.onHitPerHit > 0 && <p className="muted small">Auto attack includes {formatNumber(aa.onHitAfterResist, 1)} average on-hit damage after resists ({dir.onHitLines.map((l) => l.itemName).join(', ')}); defensive item reductions do not apply to it.</p>}
       {status && <p className="muted small">{status}</p>}
       {dir.abilities.some((a) => a.typeUnknown) && <p className="muted small">* unknown / mixed damage type, not reduced by resists.</p>}
     </div>
@@ -92,7 +101,7 @@ function EnemyCard({ you, enemy, version }: { you: SetupComputed & { side: Match
       <header className="matchup-head">
         {champion && <img src={championImageUrl(version, champion.image)} alt="" width={40} height={40} />}
         <span>
-          <strong>Enemy {enemy.number}: {enemyName}</strong> <span className="muted small">level {enemy.computed.result?.level}</span><br />
+          <strong>Enemy {enemy.number}: {enemyName}</strong> <span className="muted small">level {enemy.computed.result?.level}{enemy.computed.result && enemy.computed.result.levelBonus > 0 ? ` (+${enemy.computed.result.levelBonus} Rod of Ages)` : ''}</span><br />
           <span className="muted small">HP {formatNumber(t.hp)}, armor {formatNumber(t.armor)}, magic resist {formatNumber(t.magicResist)}</span>
         </span>
       </header>

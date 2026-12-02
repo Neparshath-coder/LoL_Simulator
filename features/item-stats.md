@@ -121,6 +121,34 @@ efficiency    = statGoldValue / gold.total × 100%
 
 Passives/actives are **not** valued, so efficiency is "stats only" and labelled so (the build calculator models passives, see `item-effects.md`). Only the stats in the table above are valued; items whose value is mostly in unvalued stats or passives show a low efficiency.
 
+### 4. Permanent passive stats ("item alone")
+
+Some permanent passives give stats that depend **only on the item** (not on the champion, level or
+the rest of the build). `itemOnlyPassiveStats(item)` in `src/engine/itemEffects.ts` returns them as
+a `StatBlock`, reusing the same Data Dragon parsers as the build calculator:
+
+| Passive | Stats (item alone) |
+|---|---|
+| Doran's Shield / Doran's Ring regen (also Guardian's Horn / Orb, ARAM-only and filtered out of the list) | flat `hpRegen` / `manaRegen` (per 5 s) |
+| "Gain N Basic / Ultimate / Summoner Spell Haste" (any item) | `basicAbilityHaste`, `ultimateAbilityHaste`, `summonerSpellHaste` |
+| Manaflow (Tear, Archangel's, Manamune, Winter's Approach, Whispering Circlet) | `mana` + Manaflow max (fully stacked, 360) |
+| Rod of Ages Timeless | max stacks × (health, mana, AP) (fully stacked) |
+
+Everything that depends on the champion or the build (Sterak's base AD, Awe conversions, Warmog's,
+Heartsteel, Rabadon's, Yun Tal melee/ranged, situational effects) is **not** included; it stays in
+the build calculator only.
+
+Items page:
+
+- The stats cell lists passive stats after the normal stats, marked "(passive)" (fully stacked ones
+  "(passive, stacked)").
+- A second efficiency column **Eff. + passives** = `statGoldValue(stats + passive stats) / cost`.
+  Only stats with a gold value count: mana, health, AP. Flat HP/mana regen and basic / ultimate /
+  summoner spell haste have **no reference item**, so they stay unvalued (see `BADIDEAS.md`); for an
+  item whose only passive stats are unvalued, the second column equals the first. Both columns are
+  sortable.
+- Sorting by a stat and the stat filter sidebar keep using the normal stats only.
+
 ### UI
 
 Item table (`#/items`) with icon, name, cost, stats and efficiency; sortable by cost, efficiency or

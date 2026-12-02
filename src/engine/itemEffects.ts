@@ -1,5 +1,5 @@
 import type { Champion, Item, StatBlock } from '../types';
-import { MAX_LEVEL, MIN_LEVEL, clampLevel } from './champion';
+import { ABSOLUTE_MAX_LEVEL, MAX_LEVEL, MIN_LEVEL } from './champion';
 import { plainText } from './runes';
 import { ADAPTIVE_AD_PER_AP, MELEE_MAX_RANGE } from './stacks';
 import { addStats, emptyStats } from './stats';
@@ -44,16 +44,39 @@ export interface ExtraStats {
   healShieldAmp: number;
   /** Modifier on heals and shields received (Spirit Visage, Immortal Path). */
   incomingHealShieldAmp: number;
+  /** Revitalize: extra modifier on shields that trigger at low health (Lifeline). From the rune page, 0 without it. */
+  lowHealthHealShieldAmp: number;
   /** Basic ability cooldowns progress this much faster (Actualizer 0.3). */
   basicCooldownProgression: number;
+  /** Defender: incoming damage from attacks reduced by this fraction (Plated Steelcaps 0.10). */
+  attackDamageReduction: number;
+  /** Defender: incoming critical strike damage reduced by this fraction (Randuin's 0.30). */
+  critDamageReduction: number;
+  /** Defender: flat damage reduction per attack (Warden's Mail), at most `attackFlatReductionCap` of the attack. Largest value counts. */
+  attackFlatReduction: number;
+  attackFlatReductionCap: number;
+  /** Attacker debuff: the target's armor is reduced by this fraction before penetration (Black Cleaver 0.30). */
+  targetArmorReduction: number;
+  /** Attacker debuff: the target takes this much more magic damage (Abyssal Mask 0.12). */
+  targetMagicDamageTaken: number;
+  /** Defender: attackers' attack speed is reduced by this fraction (Frozen Heart 0.20). */
+  targetAttackSpeedSlow: number;
 }
 
+/** Extras that take the largest value instead of combining multiplicatively. */
+const MAX_EXTRA_KEYS = ['attackFlatReduction', 'attackFlatReductionCap'] as const;
+type MaxExtraKey = typeof MAX_EXTRA_KEYS[number];
+
 const EXTRA_KEYS: ReadonlyArray<keyof ExtraStats> = [
-  'damageAmp', 'abilityDamageAmp', 'attackDamageAmp', 'healShieldAmp', 'incomingHealShieldAmp', 'basicCooldownProgression',
+  'damageAmp', 'abilityDamageAmp', 'attackDamageAmp', 'healShieldAmp', 'incomingHealShieldAmp', 'lowHealthHealShieldAmp', 'basicCooldownProgression',
+  'attackDamageReduction', 'critDamageReduction', 'targetArmorReduction', 'targetMagicDamageTaken', 'targetAttackSpeedSlow',
 ];
 
 export function emptyExtras(): ExtraStats {
-  return { damageAmp: 0, abilityDamageAmp: 0, attackDamageAmp: 0, healShieldAmp: 0, incomingHealShieldAmp: 0, basicCooldownProgression: 0 };
+  return {
+    damageAmp: 0, abilityDamageAmp: 0, attackDamageAmp: 0, healShieldAmp: 0, incomingHealShieldAmp: 0, lowHealthHealShieldAmp: 0, basicCooldownProgression: 0,
+    attackDamageReduction: 0, critDamageReduction: 0, attackFlatReduction: 0, attackFlatReductionCap: 0, targetArmorReduction: 0, targetMagicDamageTaken: 0, targetAttackSpeedSlow: 0,
+  };
 }
 
 export type EffectKind = 'permanent' | 'situational';
@@ -83,6 +106,19 @@ export interface ShieldLine {
   final: number;
   /** False when heal and shield power / modifiers do not apply (Bloodthirster). */
   scaled: boolean;
+  /** Lifeline shield (triggers at low health): gets the Revitalize bonus when that rune is chosen (only when scaled). */
+  lowHealth: boolean;
+}
+
+/** A self heal of an enabled situational effect (same scaling as a self shield). */
+export interface HealLine {
+  id: string;
+  itemName: string;
+  name: string;
+  raw: number;
+  final: number;
+  /** Triggers at low health (Lifeline): gets the Revitalize bonus. */
+  lowHealth: boolean;
 }
 
 // ---------------------------------------------------------------------------
@@ -102,7 +138,10 @@ export const ITEM = {
   crimson: '3171', guinsoo: '3124', rapidFirecannon: '3094', stormrazor: '3095', deadMans: '3742',
   flowingWater: '6616', ardent: '3504', immortalPath: '3168', hauntingGuise: '3147', liandry: '6653',
   hexoptics: '2523', muramana: '3042', seraph: '3040', fimbulwinter: '3121', diadem: '2530',
+  platedSteelcaps: '3047', randuin: '3143', wardensMail: '3082', deathsDance: '6333', abyssalMask: '8020', frozenHeart: '3110',
   elixirIron: '2138', elixirSorcery: '2139', elixirWrath: '2140',
+  recurveBow: '1043', witsEnd: '3091', nashors: '3115', botrk: '3153', titanic: '3748', kraken: '6672',
+  sheen: '3057', iceborn: '6662', bloodsong: '3877', essenceReaver: '3508', lichBane: '3100', duskAndDawn: '2510',
 } as const;
 
 /** Items with a Manaflow slider (extra max mana gained by hitting with abilities). */
@@ -128,14 +167,26 @@ export const WIKI = {
   maxHeartsteelProcs: 100,
   mawShield: { melee: { base: 200, ad: 1.5 }, ranged: { base: 150, ad: 1.125 } },
   sterakShieldBonusHp: 0.6,
-  hexdrinker: { melee: [110, 280], ranged: [82.5, 210] },
-  shieldbow: { melee: [400, 700], ranged: [320, 560] },
-  bloodthirster: [165, 345],
+  // Level curves (CD items.cdtb.bin.json, patch 16.23, see features/item-effects.md "Level-scaled values").
+  // CD items.cdtb.bin.json Items/3155 ShieldAmount: interpolation 110 -> 280, ranged x 0.75
+  hexdrinker: { start: 110, end: 280, rangedMult: 0.75 },
+  // CD items.cdtb.bin.json Items/6673 ShieldAmount: 400, +30 per level from 9, ranged x 0.8
+  shieldbow: { level1: 400, perLevel: 30, from: 9, rangedMult: 0.8 },
+  // CD items.cdtb.bin.json Items/3072 ShieldAmount: 165, +15 per level from 9
+  bloodthirster: { level1: 165, perLevel: 15, from: 9 },
   eclipse: { melee: { base: 150, ad: 0.4 }, ranged: { base: 75, ad: 0.2 } },
   kaenicMaxHp: 0.15,
+  // Locket: DD text "290 - 360"; the shape (level-1 value = min, (max - min) / 10 per level from 9) is CD Items/3190 ShieldAmount
   locket: [290, 360],
-  noxianShield: { range: [100, 200], bonusHp: 0.08 },
-  protoplasmHealth: [100, 300],
+  locketFromLevel: 9,
+  locketLevelSteps: 10,
+  // CD items.cdtb.bin.json Items/3173 + Items/3174 ShieldAmount: 90, +10 per level from 9
+  noxianShield: { level1: 90, perLevel: 10, from: 9, bonusHp: 0.08 },
+  // CD items.cdtb.bin.json Items/2525: health interpolation 100 -> 300, heal interpolation 100 -> 400
+  protoplasmHealth: { start: 100, end: 300 },
+  protoplasmHeal: { start: 100, end: 400, bonusResist: 1.75 },
+  deathsDanceDefyBonusAd: 0.75,
+  wardensMailRockSolid: { flat: 15, cap: 0.2 },
   actualizerBase: 0.15,
   actualizerPerBonusMana: 0.005 / 100,
   actualizerBasicProgression: 0.3,
@@ -146,6 +197,8 @@ export const WIKI = {
   hexplateMs: { melee: 0.2, ranged: 0.1 },
   bandlepipesAs: { melee: 0.3, ranged: 0.2 },
   terminusStacks: 3,
+  // CD items.cdtb.bin.json Items/3302 light armor / MR per stack: 6, +1 at level 11, +1 at level 14
+  terminusLight: { level1: 6, additional: [{ level: 11, additional: 1 }, { level: 14, additional: 1 }] as ReadonlyArray<{ level: number; additional: number }> },
   terminusDarkPen: 0.1,
   voltaicLethality: { melee: 15, ranged: 12 },
   youmuuHaunt: { melee: 20, ranged: 10 },
@@ -154,6 +207,22 @@ export const WIKI = {
   rageMs: { melee: 20, ranged: 10 },
   crimsonMs: { melee: 0.1, ranged: 0.08 },
   rapidFirecannonCap: 150,
+  // On-hit damage (League wiki pages of each item, read 2026-12-02, patch history up to V26.21). Data Dragon only has
+  // empty placeholders for these; Recurve Bow and Guinsoo's are parsed from the text (parseOnHitBonus).
+  witsEndOnHit: 45,
+  nashorsOnHit: { base: 15, ap: 0.15 },
+  terminusOnHit: { base: 30, bonusAd: 0.1, ap: 0.1 },
+  botrkCurrentHp: { melee: 0.09, ranged: 0.06 },
+  titanicMaxHp: { melee: 0.01, ranged: 0.005 },
+  muramanaMaxMana: 0.012,
+  /** Kraken Slayer Bring It Down (CD Items/6672): 150, +5 per level from 9, ranged x 0.8; +75 % at 0 % target health, every third attack. */
+  krakenProc: { level1: 150, perLevel: 5, from: 9, rangedMult: 0.8 },
+  krakenMaxMissingHealthBonus: 0.75,
+  krakenEvery: 3,
+  /** Guinsoo's Phantom Hit (fully stacked Seething Strike): every third attack applies on-hit twice -> average x4/3. */
+  phantomHitFactor: 4 / 3,
+  /** Spellblade: cooldown in seconds; per proc damage by item below. */
+  spellbladeCooldown: 1.5,
 } as const;
 
 // ---------------------------------------------------------------------------
@@ -275,6 +344,34 @@ export const parseMagicalOpus = (html: string): number | null => {
   const m = /Increases your total Ability Power by\s+([\d.]+)%/i.exec(text(html));
   return m ? frac(m[1]) : null;
 };
+/** Plated Steelcaps Plating: incoming attack damage reduction. */
+export const parsePlating = (html: string): number | null => {
+  const m = /Reduces incoming damage from Attacks by\s+([\d.]+)%/i.exec(text(html));
+  return m ? frac(m[1]) : null;
+};
+/** Randuin's Resilience: incoming critical strike damage reduction. */
+export const parseResilience = (html: string): number | null => {
+  const m = /Receive\s+([\d.]+)%\s+less damage from Critical Strikes/i.exec(text(html));
+  return m ? frac(m[1]) : null;
+};
+export interface CarveData { perStack: number; maxStacks: number }
+/** Black Cleaver Carve: armor reduction per stack and the stack count. */
+export const parseCarve = (html: string): CarveData | null => {
+  const m = /Armor by\s+([\d.]+)%.*?\(stacks\s+(\d+)\s+times\)/i.exec(text(html));
+  return m ? { perStack: frac(m[1]), maxStacks: num(m[2]) } : null;
+};
+/** Abyssal Mask Unmake: extra magic damage taken. */
+export const parseUnmake = (html: string): number | null => {
+  const m = /take\s+([\d.]+)%\s+more\s+magic damage/i.exec(text(html));
+  return m ? frac(m[1]) : null;
+};
+/** Frozen Heart Winter's Caress: attack speed reduction of nearby champions. */
+export const parseWintersCaress = (html: string): number | null => {
+  const m = /Reduce the Attack Speed of nearby champions by\s+([\d.]+)%/i.exec(text(html));
+  return m ? frac(m[1]) : null;
+};
+/** Rod of Ages: "Upon reaching max stacks, gain a level" (true) or null when the text no longer says so. */
+export const parseRodOfAgesLevelUp = (html: string): true | null => (/gain a level/i.test(text(html)) ? true : null);
 export const parseMawOmnivamp = (html: string): number | null => {
   const m = /([\d.]+)%\s+Omnivamp until end of combat/i.exec(text(html));
   return m ? frac(m[1]) : null;
@@ -374,6 +471,12 @@ export const parseElixirSorcery = (html: string): ElixirSorceryData | null => {
   const m = /Grants\s+([\d.]+)\s+Ability Power and\s+([\d.]+)%\s+Mana Regen/i.exec(text(html));
   return m ? { ap: num(m[1]), manaRegen: frac(m[2]) } : null;
 };
+export interface OnHitBonus { amount: number; type: 'physical' | 'magic' }
+/** Recurve Bow / Guinsoo's: "Attacks deal 15 bonus physical damage" (not "... to minions"). */
+export const parseOnHitBonus = (html: string): OnHitBonus | null => {
+  const m = /Attacks deal\s+([\d.]+)\s+bonus\s+(physical|magic)\s+damage(?!\s+to minions)/i.exec(text(html));
+  return m ? { amount: num(m[1]), type: m[2].toLowerCase() as 'physical' | 'magic' } : null;
+};
 export const parseElixirWrath = (html: string): number | null => {
   const m = /Grants\s+([\d.]+)\s+Attack Damage/i.exec(text(html));
   return m ? num(m[1]) : null;
@@ -383,19 +486,48 @@ export const parseElixirWrath = (html: string): number | null => {
 // Helpers
 // ---------------------------------------------------------------------------
 
-/** Linear interpolation over levels 1-18 (the wiki gives only the ends). */
-export function lerpLevel(min: number, max: number, level: number): number {
-  return min + ((max - min) * (clampLevel(level) - MIN_LEVEL)) / (MAX_LEVEL - MIN_LEVEL);
+/** Spellblade damage per proc (wiki, read 2026-12-02): share of base AD, of AP and a flat part. Essence Reaver adds up to 50 by crit chance. */
+export const SPELLBLADE: Readonly<Record<string, { name: string; baseAd: number; ap: number; type: 'physical' | 'magic'; critFlat?: number }>> = {
+  [ITEM.sheen]: { name: 'Sheen', baseAd: 1, ap: 0, type: 'physical' },
+  [ITEM.trinity]: { name: 'Trinity Force', baseAd: 2, ap: 0, type: 'physical' },
+  [ITEM.iceborn]: { name: 'Iceborn Gauntlet', baseAd: 1.5, ap: 0, type: 'physical' },
+  [ITEM.bloodsong]: { name: 'Bloodsong', baseAd: 1, ap: 0, type: 'physical' },
+  [ITEM.essenceReaver]: { name: 'Essence Reaver', baseAd: 1.25, ap: 0, type: 'physical', critFlat: 50 },
+  [ITEM.lichBane]: { name: 'Lich Bane', baseAd: 0.75, ap: 0.45, type: 'magic' },
+  [ITEM.duskAndDawn]: { name: 'Dusk and Dawn', baseAd: 0.75, ap: 0.1, type: 'magic' },
+};
+
+/** Levels of the Top role quest go up to 20; anything outside 1..20 is clamped. */
+const curveLevel = (level: number): number => (Number.isFinite(level) ? Math.min(Math.max(level, MIN_LEVEL), ABSOLUTE_MAX_LEVEL) : MIN_LEVEL);
+
+/** Game curve "ByCharLevelInterpolation": linear from level 1 to 18, same slope past 18 (up to 20). */
+export function byLevelInterpolation(start: number, end: number, level: number): number {
+  return start + ((end - start) * (curveLevel(level) - MIN_LEVEL)) / (MAX_LEVEL - MIN_LEVEL);
+}
+
+export interface LevelBreakpoint {
+  level: number;
+  /** Added for every level from `level` on (counting `level` itself). */
+  perLevel?: number;
+  /** One step added from `level` on. */
+  additional?: number;
+}
+
+/** Game curve "ByCharLevelBreakpoints": level-1 value plus every breakpoint reached at this level. */
+export function byLevelBreakpoints(level1: number, breakpoints: ReadonlyArray<LevelBreakpoint>, level: number): number {
+  const l = curveLevel(level);
+  let v = level1;
+  for (const b of breakpoints) if (b.level <= l) v += (b.perLevel ?? 0) * (l - b.level + 1) + (b.additional ?? 0);
+  return v;
 }
 
 const f1 = (n: number): string => (Math.round(n * 10) / 10).toString();
 const pct = (fraction: number): string => `${Math.round(fraction * 1e4) / 100}%`;
 const clampInt = (v: number, min: number, max: number): number => Math.max(min, Math.min(max, Math.floor(v)));
 
-/** Terminus Light stacks: armor and magic resist per stack by level (breakpoints approximate). */
+/** Terminus Light stacks: armor and magic resist per stack by level (game-data breakpoints). */
 export function terminusLightPerStack(level: number): number {
-  const l = clampLevel(level);
-  return l >= 14 ? 8 : l >= 9 ? 7 : 6;
+  return byLevelBreakpoints(WIKI.terminusLight.level1, WIKI.terminusLight.additional, level);
 }
 
 // ---------------------------------------------------------------------------
@@ -409,7 +541,9 @@ export interface ShieldContext {
   level: number;
   melee: boolean;
 }
-export interface ShieldRaw { raw: number; type: ShieldType; scaled: boolean }
+export interface ShieldRaw { raw: number; type: ShieldType; scaled: boolean; /** Triggers at low health (Lifeline), Revitalize applies. */ lowHealth?: boolean }
+
+export interface HealRaw { raw: number; /** Triggers at low health (Lifeline), Revitalize applies. */ lowHealth?: boolean }
 
 interface Work {
   /** base + item stats + runes + stacks (before any passive). */
@@ -417,8 +551,11 @@ interface Work {
   /** Stats added by effects so far. */
   add: StatBlock;
   factors: Record<keyof ExtraStats, number>;
+  maxes: Record<MaxExtraKey, number>;
   cur: () => StatBlock;
   mult: (key: keyof ExtraStats, x: number) => void;
+  /** Largest value wins (flat reductions). */
+  max: (key: MaxExtraKey, x: number) => void;
 }
 
 export interface EffectContext {
@@ -449,6 +586,9 @@ interface EffectDef {
   late?: 'swiftmarch' | 'rabadon';
   lateValue?: number;
   shield?: (c: ShieldContext) => ShieldRaw;
+  heal?: (c: ShieldContext) => HealRaw;
+  /** Multiplies the total health regen (Spirit Visage). */
+  regenMult?: number;
 }
 
 const STAGE = { flat: 20, mana: 30, warmog: 40, heartsteel: 45, health: 50, retribution: 55, adBased: 60, dawncore: 70, percent: 75, late: 100 } as const;
@@ -488,18 +628,18 @@ function buildEffects(itemsIn: ReadonlyArray<Item>, c: EffectContext): Built {
     const item_ = item;
     const push = (
       s: Sources, key: string, name: string, kind: EffectKind, stage: number,
-      d: { describe?: string; apply?: EffectDef['apply']; shield?: EffectDef['shield']; defaultOn?: boolean; late?: EffectDef['late']; lateValue?: number; approx?: boolean },
+      d: { describe?: string; apply?: EffectDef['apply']; shield?: EffectDef['shield']; heal?: EffectDef['heal']; regenMult?: number; defaultOn?: boolean; late?: EffectDef['late']; lateValue?: number; approx?: boolean },
     ): void => {
       effects.push({
         id: `${item_.id}:${key}`, itemId: item_.id, itemName: item_.name, name, kind, stage,
         source: s.wiki ? 'wiki' : 'datadragon', approx: !!(d.approx || s.approx), defaultOn: d.defaultOn ?? true,
-        describe: d.describe ?? '', apply: d.apply, shield: d.shield, late: d.late, lateValue: d.lateValue,
+        describe: d.describe ?? '', apply: d.apply, shield: d.shield, heal: d.heal, regenMult: d.regenMult, late: d.late, lateValue: d.lateValue,
       });
     };
     const perm = (s: Sources, key: string, name: string, stage: number, apply: NonNullable<EffectDef['apply']>, approx = false): void =>
       push(s, key, name, 'permanent', stage, { apply, approx });
-    const sit = (s: Sources, key: string, name: string, describe: string, apply?: EffectDef['apply'], extra: { shield?: EffectDef['shield']; defaultOn?: boolean; approx?: boolean; stage?: number } = {}): void =>
-      push(s, key, name, 'situational', extra.stage ?? STAGE.flat, { describe, apply, shield: extra.shield, defaultOn: extra.defaultOn, approx: extra.approx });
+    const sit = (s: Sources, key: string, name: string, describe: string, apply?: EffectDef['apply'], extra: { shield?: EffectDef['shield']; heal?: EffectDef['heal']; defaultOn?: boolean; approx?: boolean; stage?: number } = {}): void =>
+      push(s, key, name, 'situational', extra.stage ?? STAGE.flat, { describe, apply, shield: extra.shield, heal: extra.heal, defaultOn: extra.defaultOn, approx: extra.approx });
 
     // --- generic haste parsed from any item ---
     const basic = parseBasicHaste(html);
@@ -539,7 +679,7 @@ function buildEffects(itemsIn: ReadonlyArray<Item>, c: EffectContext): Built {
         });
         const s2 = new Sources(); const hp = s2.w(WIKI.sterakShieldBonusHp);
         sit(s2, 'lifeline', 'Lifeline', `shield ${pct(hp)} of bonus health`, undefined, {
-          shield: (x) => ({ raw: hp * Math.max(0, x.total.hp - x.base.hp), type: 'all', scaled: true }),
+          shield: (x) => ({ raw: hp * Math.max(0, x.total.hp - x.base.hp), type: 'all', scaled: true, lowHealth: true }),
         });
         break;
       }
@@ -626,7 +766,7 @@ function buildEffects(itemsIn: ReadonlyArray<Item>, c: EffectContext): Built {
         });
         const s2 = new Sources(); const sh = s2.w(WIKI.seraphShieldMaxManaPercent);
         sit(s2, 'lifeline', 'Lifeline', `shield ${pct(sh)} of maximum mana (below 30% health)`, undefined, {
-          shield: (x) => ({ raw: sh * x.total.mana, type: 'all', scaled: true }),
+          shield: (x) => ({ raw: sh * x.total.mana, type: 'all', scaled: true, lowHealth: true }),
         });
         break;
       }
@@ -714,7 +854,10 @@ function buildEffects(itemsIn: ReadonlyArray<Item>, c: EffectContext): Built {
       }
       case ITEM.spiritVisage: {
         const s = new Sources(); const p = s.pick(parseBoundlessVitality(html), 0.25);
-        perm(s, 'vitality', 'Boundless Vitality', STAGE.flat, (w) => { w.mult('incomingHealShieldAmp', p); return `heals and shields on you +${pct(p)}`; });
+        push(s, 'vitality', 'Boundless Vitality', 'permanent', STAGE.flat, {
+          apply: (w) => { w.mult('incomingHealShieldAmp', p); return `heals and shields on you +${pct(p)}, health regen +${pct(p)}`; },
+          regenMult: p,
+        });
         break;
       }
       case ITEM.rabadon: {
@@ -722,33 +865,54 @@ function buildEffects(itemsIn: ReadonlyArray<Item>, c: EffectContext): Built {
         push(s, 'opus', 'Magical Opus', 'permanent', STAGE.late + 1, { late: 'rabadon', lateValue: p });
         break;
       }
+      case ITEM.platedSteelcaps: {
+        const s = new Sources(); const p = s.pick(parsePlating(html), 0.1);
+        perm(s, 'plating', 'Plating', STAGE.flat, (w) => { w.mult('attackDamageReduction', p); return `-${pct(p)} damage from attacks`; });
+        break;
+      }
+      case ITEM.randuin: {
+        const s = new Sources(); const p = s.pick(parseResilience(html), 0.3);
+        perm(s, 'resilience', 'Resilience', STAGE.flat, (w) => { w.mult('critDamageReduction', p); return `-${pct(p)} damage from critical strikes`; });
+        break;
+      }
+      case ITEM.wardensMail: {
+        const s = new Sources(); const { flat, cap } = s.w(WIKI.wardensMailRockSolid);
+        perm(s, 'rockSolid', 'Rock Solid', STAGE.flat, (w) => {
+          w.max('attackFlatReduction', flat); w.max('attackFlatReductionCap', cap);
+          return `-${f1(flat)} damage per attack (at most ${pct(cap)} of the attack)`;
+        });
+        break;
+      }
       // ------------------------------------------------------------- shields
       case ITEM.maw: {
         const s = new Sources(); const ov = s.pick(parseMawOmnivamp(html), WIKI.mawOmnivamp);
         const sh = s.w(mr(WIKI.mawShield.melee, WIKI.mawShield.ranged));
         sit(s, 'lifeline', 'Lifeline', `+${pct(ov)} omnivamp, magic shield ${sh.base} + ${pct(sh.ad)} bonus AD`, (w) => { w.add.omnivamp += ov; }, {
-          shield: (x) => ({ raw: sh.base + sh.ad * Math.max(0, x.total.attackDamage - x.base.attackDamage), type: 'magic', scaled: true }),
+          shield: (x) => ({ raw: sh.base + sh.ad * Math.max(0, x.total.attackDamage - x.base.attackDamage), type: 'magic', scaled: true, lowHealth: true }),
         });
         break;
       }
       case ITEM.hexdrinker: {
-        const s = new Sources(); const [lo, hi] = s.w(mr(WIKI.hexdrinker.melee, WIKI.hexdrinker.ranged));
-        sit(s, 'lifeline', 'Lifeline', `magic shield ${lo} - ${hi} by level`, undefined, {
-          shield: (x) => ({ raw: lerpLevel(lo, hi, x.level), type: 'magic', scaled: true }), approx: true,
+        const s = new Sources(); const h = s.w(WIKI.hexdrinker); const k = mr(1, h.rangedMult);
+        const at = (l: number): number => byLevelInterpolation(h.start, h.end, l) * k;
+        sit(s, 'lifeline', 'Lifeline', `magic shield ${f1(at(1))} - ${f1(at(MAX_LEVEL))} by level`, undefined, {
+          shield: (x) => ({ raw: at(x.level), type: 'magic', scaled: true, lowHealth: true }), approx: level > MAX_LEVEL,
         });
         break;
       }
       case ITEM.shieldbow: {
-        const s = new Sources(); const [lo, hi] = s.w(mr(WIKI.shieldbow.melee, WIKI.shieldbow.ranged));
-        sit(s, 'lifeline', 'Lifeline', `shield ${lo} - ${hi} by level`, undefined, {
-          shield: (x) => ({ raw: lerpLevel(lo, hi, x.level), type: 'all', scaled: true }), approx: true,
+        const s = new Sources(); const b = s.w(WIKI.shieldbow); const k = mr(1, b.rangedMult);
+        const at = (l: number): number => byLevelBreakpoints(b.level1, [{ level: b.from, perLevel: b.perLevel }], l) * k;
+        sit(s, 'lifeline', 'Lifeline', `shield ${f1(at(1))} - ${f1(at(MAX_LEVEL))} by level`, undefined, {
+          shield: (x) => ({ raw: at(x.level), type: 'all', scaled: true, lowHealth: true }), approx: level > MAX_LEVEL,
         });
         break;
       }
       case ITEM.bloodthirster: {
-        const s = new Sources(); const [lo, hi] = s.w(WIKI.bloodthirster);
-        sit(s, 'ichorshield', 'Ichorshield', `max shield ${lo} - ${hi} by level (not scaled by heal and shield power)`, undefined, {
-          shield: (x) => ({ raw: lerpLevel(lo, hi, x.level), type: 'all', scaled: false }), approx: true,
+        const s = new Sources(); const b = s.w(WIKI.bloodthirster);
+        const at = (l: number): number => byLevelBreakpoints(b.level1, [{ level: b.from, perLevel: b.perLevel }], l);
+        sit(s, 'ichorshield', 'Ichorshield', `max shield ${f1(at(1))} - ${f1(at(MAX_LEVEL))} by level (not scaled by heal and shield power)`, undefined, {
+          shield: (x) => ({ raw: at(x.level), type: 'all', scaled: false }), approx: level > MAX_LEVEL,
         });
         break;
       }
@@ -768,27 +932,55 @@ function buildEffects(itemsIn: ReadonlyArray<Item>, c: EffectContext): Built {
       }
       case ITEM.locket: {
         const s = new Sources(); const [lo, hi] = s.pick(parseDevotion(html), [...WIKI.locket] as [number, number]);
-        sit(s, 'devotion', 'Devotion', `shield ${lo} - ${hi} by level`, undefined, {
-          shield: (x) => ({ raw: lerpLevel(lo, hi, x.level), type: 'all', scaled: true }), approx: true,
+        const at = (l: number): number => byLevelBreakpoints(lo, [{ level: WIKI.locketFromLevel, perLevel: (hi - lo) / WIKI.locketLevelSteps }], l);
+        sit(s, 'devotion', 'Devotion', `shield ${f1(lo)} - ${f1(hi)} by level`, undefined, {
+          shield: (x) => ({ raw: at(x.level), type: 'all', scaled: true }), approx: level > MAX_LEVEL,
         });
         break;
       }
       case ITEM.chainlaced:
       case ITEM.armoredAdvance: {
         const magic = item.id === ITEM.chainlaced;
-        const s = new Sources(); const [lo, hi] = s.w(WIKI.noxianShield.range); const p = s.w(WIKI.noxianShield.bonusHp);
-        sit(s, 'shield', magic ? 'Noxian Persistence' : 'Noxian Endurance', `${magic ? 'magic' : 'physical'} shield ${lo} - ${hi} by level + ${pct(p)} bonus health`, undefined, {
-          shield: (x) => ({ raw: lerpLevel(lo, hi, x.level) + p * Math.max(0, x.total.hp - x.base.hp), type: magic ? 'magic' : 'physical', scaled: true }), approx: true,
+        const s = new Sources(); const n = s.w(WIKI.noxianShield); const p = n.bonusHp;
+        const at = (l: number): number => byLevelBreakpoints(n.level1, [{ level: n.from, perLevel: n.perLevel }], l);
+        sit(s, 'shield', magic ? 'Noxian Persistence' : 'Noxian Endurance', `${magic ? 'magic' : 'physical'} shield ${f1(at(1))} - ${f1(at(MAX_LEVEL))} by level + ${pct(p)} bonus health`, undefined, {
+          shield: (x) => ({ raw: at(x.level) + p * Math.max(0, x.total.hp - x.base.hp), type: magic ? 'magic' : 'physical', scaled: true }), approx: level > MAX_LEVEL,
         });
         break;
       }
       // ------------------------------------------------------------- situational stats
       case ITEM.protoplasm: {
-        const s = new Sources(); const [lo, hi] = s.w(WIKI.protoplasmHealth); const d = parseProtoplasm(html);
+        const s = new Sources(); const hp = s.w(WIKI.protoplasmHealth); const d = parseProtoplasm(html);
+        const lo = hp.start; const hi = hp.end;
         const ms = s.pick(d?.moveSpeed, 0.1); const ten = s.pick(d?.tenacity, 0.25);
-        sit(s, 'lifeline', 'Lifeline', `+${lo} - ${hi} health by level, +${pct(ms)} move speed, +${pct(ten)} tenacity`, (w) => {
-          w.add.hp += lerpLevel(lo, hi, level); w.add.moveSpeedPercent += ms; w.add.tenacity += ten;
-        }, { approx: true });
+        const heal = s.w(WIKI.protoplasmHeal);
+        sit(s, 'lifeline', 'Lifeline', `+${lo} - ${hi} health by level, +${pct(ms)} move speed, +${pct(ten)} tenacity; heal ${heal.start} - ${heal.end} by level + ${pct(heal.bonusResist)} bonus armor and magic resist`, (w) => {
+          w.add.hp += byLevelInterpolation(lo, hi, level); w.add.moveSpeedPercent += ms; w.add.tenacity += ten;
+        }, {
+          approx: level > MAX_LEVEL,
+          heal: (x) => ({
+            raw: byLevelInterpolation(heal.start, heal.end, x.level) + heal.bonusResist * (Math.max(0, x.total.armor - x.base.armor) + Math.max(0, x.total.magicResist - x.base.magicResist)),
+            lowHealth: true,
+          }),
+        });
+        break;
+      }
+      case ITEM.deathsDance: {
+        const s = new Sources(); const p = s.w(WIKI.deathsDanceDefyBonusAd);
+        sit(s, 'defy', 'Defy', `heal ${pct(p)} of bonus AD over 2 seconds (takedown)`, undefined, {
+          defaultOn: false,
+          heal: (x) => ({ raw: p * Math.max(0, x.total.attackDamage - x.base.attackDamage) }),
+        });
+        break;
+      }
+      case ITEM.abyssalMask: {
+        const s = new Sources(); const p = s.pick(parseUnmake(html), 0.12);
+        sit(s, 'unmake', 'Unmake', `enemies take +${pct(p)} magic damage`, (w) => { w.mult('targetMagicDamageTaken', p); });
+        break;
+      }
+      case ITEM.frozenHeart: {
+        const s = new Sources(); const p = s.pick(parseWintersCaress(html), 0.2);
+        sit(s, 'caress', "Winter's Caress", `nearby enemies' attack speed -${pct(p)}`, (w) => { w.mult('targetAttackSpeedSlow', p); });
         break;
       }
       case ITEM.actualizer: {
@@ -831,7 +1023,7 @@ function buildEffects(itemsIn: ReadonlyArray<Item>, c: EffectContext): Built {
         sit(s, 'juxtaposition', 'Juxtaposition', `Light: +${light * stacks} armor and magic resist (${stacks} stacks of ${light}); Dark: +${pct(pen * stacks)} armor and magic penetration (${stacks} stacks of ${pct(pen)})`, (w) => {
           w.add.armor += light * stacks; w.add.magicResist += light * stacks;
           w.add.armorPenPercent += pen * stacks; w.add.magicPenPercent += pen * stacks;
-        }, { approx: true });
+        }, { approx: level > MAX_LEVEL });
         break;
       }
       case ITEM.jaksho: {
@@ -868,6 +1060,11 @@ function buildEffects(itemsIn: ReadonlyArray<Item>, c: EffectContext): Built {
       case ITEM.blackCleaver: {
         const s = new Sources(); const ms = s.w(mr(WIKI.rageMs.melee, WIKI.rageMs.ranged));
         sit(s, 'rage', item.id === ITEM.phage ? 'Rage' : 'Fervor', `+${ms} move speed`, (w) => { w.add.moveSpeed += ms; });
+        if (item.id === ITEM.blackCleaver) {
+          const s2 = new Sources(); const d = parseCarve(html); const per = s2.pick(d?.perStack, 0.06); const max = s2.pick(d?.maxStacks, 5);
+          const red = Math.round(per * max * 1e6) / 1e6;
+          sit(s2, 'carve', 'Carve', `target armor -${pct(red)} (${max} stacks of ${pct(per)}, before penetration)`, (w) => { w.mult('targetArmorReduction', red); });
+        }
         break;
       }
       case ITEM.trinity: {
@@ -960,6 +1157,51 @@ function buildEffects(itemsIn: ReadonlyArray<Item>, c: EffectContext): Built {
 // Public API
 // ---------------------------------------------------------------------------
 
+/**
+ * Permanent passive stats that depend only on the item (not on champion, level or build), for the Items page.
+ * `stats` = all of them; `stacked` = the part that is "fully stacked" (Manaflow max, Rod of Ages max stacks),
+ * a subset of `stats` so the UI can label it "(passive, stacked)". Same items and fallbacks as the build pipeline;
+ * regen is per 5 seconds (Doran's Ring per second x 5).
+ */
+export function itemOnlyPassiveStats(item: Pick<Item, 'id' | 'description'>): { stats: StatBlock; stacked: StatBlock } {
+  const stats = emptyStats();
+  const stacked = emptyStats();
+  const html = item.description;
+  stats.basicAbilityHaste += parseBasicHaste(html) ?? 0;
+  stats.ultimateAbilityHaste += parseUltimateHaste(html) ?? 0;
+  stats.summonerSpellHaste += parseSummonerHaste(html) ?? 0;
+  switch (item.id) {
+    case ITEM.doransShield: stats.hpRegen += parseHealthRegen5(html) ?? 4; break;
+    case ITEM.guardiansHorn: stats.hpRegen += parseHealthRegen5(html) ?? 20; break;
+    case ITEM.doransRing: stats.manaRegen += parseManaRegenPerSecond(html) ?? 5; break;
+    case ITEM.guardiansOrb: stats.manaRegen += parseManaRegen5(html) ?? 10; break;
+    case ITEM.rodOfAges: {
+      const d = parseRodOfAges(html);
+      const max = d?.maxStacks ?? 10;
+      stacked.hp = (d?.health ?? 10) * max;
+      stacked.mana = (d?.mana ?? 30) * max;
+      stacked.abilityPower = (d?.ap ?? 3) * max;
+      break;
+    }
+    default: break;
+  }
+  if (MANAFLOW_ITEMS.includes(item.id)) stacked.mana += parseManaflowMax(html) ?? MANAFLOW_MAX_FALLBACK;
+  for (const k of Object.keys(stacked) as (keyof StatBlock)[]) stats[k] += stacked[k];
+  return { stats, stacked };
+}
+
+/**
+ * Rod of Ages level-up: true when the item is in the build, its text still says "gain a level" and the Timeless slider is at max stacks.
+ * The caller then raises the effective level by 1 (up to the role's level cap).
+ */
+export function rodOfAgesLevelUp(items: ReadonlyArray<Item>, inputs: ItemEffectInputs): boolean {
+  const rod = items.find((i) => i.id === ITEM.rodOfAges);
+  if (!rod || parseRodOfAgesLevelUp(rod.description) === null) return false;
+  const max = parseRodOfAges(rod.description)?.maxStacks ?? 10;
+  const n = sliderValue(inputs, { id: 'rodOfAges', label: '', itemName: rod.name, min: 0, max, default: 0 });
+  return n >= max;
+}
+
 /** Clamps a typed number to the slider range (floored; NaN -> default). */
 export function clampSlider(s: ItemEffectSlider, v: number): number {
   return Number.isFinite(v) ? clampInt(v, s.min, s.max) : s.default;
@@ -1006,11 +1248,16 @@ export interface PassResult {
 /** Runs all non-late effects in stage order on top of `pre` (base + items + runes + stacks). */
 export function applyEffects(r: ResolvedEffects, pre: StatBlock, situational: boolean): PassResult {
   const add = emptyStats();
-  const factors = { damageAmp: 1, abilityDamageAmp: 1, attackDamageAmp: 1, healShieldAmp: 1, incomingHealShieldAmp: 1, basicCooldownProgression: 1 };
+  const factors: Record<keyof ExtraStats, number> = {
+    damageAmp: 1, abilityDamageAmp: 1, attackDamageAmp: 1, healShieldAmp: 1, incomingHealShieldAmp: 1, lowHealthHealShieldAmp: 1, basicCooldownProgression: 1,
+    attackDamageReduction: 1, critDamageReduction: 1, attackFlatReduction: 1, attackFlatReductionCap: 1, targetArmorReduction: 1, targetMagicDamageTaken: 1, targetAttackSpeedSlow: 1,
+  };
+  const maxes: Record<MaxExtraKey, number> = { attackFlatReduction: 0, attackFlatReductionCap: 0 };
   const w: Work = {
-    pre, add, factors,
+    pre, add, factors, maxes,
     cur: () => addStats(pre, add),
     mult: (key, x) => { factors[key] *= 1 + x; },
+    max: (key, x) => { maxes[key] = Math.max(maxes[key], x); },
   };
   const summaries = new Map<string, string>();
   const active = r.defs
@@ -1022,6 +1269,7 @@ export function applyEffects(r: ResolvedEffects, pre: StatBlock, situational: bo
   }
   const extras = emptyExtras();
   for (const k of EXTRA_KEYS) extras[k] = factors[k] - 1;
+  for (const k of MAX_EXTRA_KEYS) extras[k] = maxes[k];
   return { add, extras, summaries };
 }
 
@@ -1058,9 +1306,10 @@ export function effectLines(r: ResolvedEffects, summaries: Map<string, string>):
 }
 
 /** Combined multiplier of all heal and shield modifiers on a self shield. */
-export function shieldFinal(raw: number, hsp: number, extras: ExtraStats, scaled: boolean): number {
+export function shieldFinal(raw: number, hsp: number, extras: ExtraStats, scaled: boolean, lowHealth = false): number {
   if (!scaled) return raw;
-  return raw * (1 + hsp) * (1 + extras.healShieldAmp) * (1 + extras.incomingHealShieldAmp);
+  const base = raw * (1 + hsp) * (1 + extras.healShieldAmp) * (1 + extras.incomingHealShieldAmp);
+  return lowHealth ? base * (1 + extras.lowHealthHealShieldAmp) : base;
 }
 
 /** Shields of enabled situational effects, computed from the situational total stats. */
@@ -1069,9 +1318,30 @@ export function computeShields(r: ResolvedEffects, total: StatBlock, base: StatB
   for (const d of r.defs) {
     if (!d.shield || d.kind !== 'situational' || !r.isOn(d)) continue;
     const s = d.shield({ total, base, level: r.ctx.level, melee: r.ctx.melee });
-    out.push({ id: d.id, itemName: d.itemName, name: d.name, type: s.type, raw: s.raw, final: shieldFinal(s.raw, total.healShieldPower, extras, s.scaled), scaled: s.scaled });
+    out.push({ id: d.id, itemName: d.itemName, name: d.name, type: s.type, raw: s.raw, final: shieldFinal(s.raw, total.healShieldPower, extras, s.scaled, !!s.lowHealth), scaled: s.scaled, lowHealth: !!s.lowHealth && s.scaled });
   }
   return out;
+}
+
+/** Self heals of enabled situational effects, computed from the situational total stats (same scaling as self shields). */
+export function computeHeals(r: ResolvedEffects, total: StatBlock, base: StatBlock, extras: ExtraStats): HealLine[] {
+  const out: HealLine[] = [];
+  for (const d of r.defs) {
+    if (!d.heal || d.kind !== 'situational' || !r.isOn(d)) continue;
+    const h = d.heal({ total, base, level: r.ctx.level, melee: r.ctx.melee });
+    out.push({ id: d.id, itemName: d.itemName, name: d.name, raw: h.raw, final: shieldFinal(h.raw, total.healShieldPower, extras, true, !!h.lowHealth), lowHealth: !!h.lowHealth });
+  }
+  return out;
+}
+
+/** Sum of the final heal amounts. */
+export function healTotal(heals: ReadonlyArray<HealLine>): number {
+  return heals.reduce((a, h) => a + h.final, 0);
+}
+
+/** Product of the health regen multipliers of the items (Spirit Visage 1.25); 1 without any. */
+export function hpRegenMultiplier(r: ResolvedEffects): number {
+  return r.defs.reduce((a, d) => a * (1 + (d.regenMult ?? 0)), 1);
 }
 
 /** Sum of shields that absorb the given damage type. */
