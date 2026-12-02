@@ -163,6 +163,36 @@ describe('permanent effects', () => {
     expect(circ.items.healShieldPower).toBeCloseTo(0.08 + 0.015);
   });
 
+  it('transformed tear items: Muramana 2% max mana (parsed), Seraph 2% bonus mana, Fimbulwinter 15% bonus mana, Diadem HSP', () => {
+    const mu = calculateBuild(testChampion, 1, [real('3042', { mana: 1000, attackDamage: 35 })]);
+    expect(mu.items.attackDamage).toBeCloseTo(35 + 0.02 * (testChampion.stats.base.mana + 1000));
+    expect(line(mu, '3042:awe')?.source).toBe('datadragon');
+    expect(fx.parseMuramanaAwe(desc('3042'))).toBeCloseTo(0.02);
+    const sera = calculateBuild(testChampion, 1, [real('3040', { mana: 1000, abilityPower: 70 })]);
+    expect(sera.items.abilityPower).toBeCloseTo(70 + 0.02 * 1000);
+    expect(line(sera, '3040:awe')?.source).toBe('wiki');
+    const fim = calculateBuild(testChampion, 1, [real('3121', { mana: 1000, hp: 550 })]);
+    expect(fim.items.hp).toBeCloseTo(550 + 0.15 * 1000);
+    const dia = calculateBuild(testChampion, 1, [real('2530', { mana: 1000, hp: 200, healShieldPower: 0.08 })]);
+    expect(dia.items.healShieldPower).toBeCloseTo(0.08 + 0.005 * 10);
+  });
+
+  it('Seraph Lifeline shield is 18% of maximum mana; Fimbulwinter Everlasting is 100 + 4.5% mana, +80% with a crowd (off by default)', () => {
+    const sera = calculateBuild(testChampion, 1, [real('3040', { mana: 1000, abilityPower: 70 })]);
+    expect(sera.shields.find((s) => s.id === '3040:lifeline')!.raw).toBeCloseTo(0.18 * (testChampion.stats.base.mana + 1000));
+    const fim = calculateBuild(testChampion, 1, [real('3121', { mana: 1000, hp: 550 })]);
+    const raw = 100 + 0.045 * (testChampion.stats.base.mana + 1000);
+    expect(fim.shields.find((s) => s.id === '3121:everlasting')!.raw).toBeCloseTo(raw);
+    expect(fim.shields.find((s) => s.id === '3121:everlastingCrowd')).toBeUndefined();
+    expect(fx.parseEverlastingCrowdBonus(desc('3121'))).toBeCloseTo(0.8);
+    const on = calculateBuild(testChampion, 1, [real('3121', { mana: 1000, hp: 550 })], undefined, undefined, undefined, { sliders: {}, enabled: { '3121:everlastingCrowd': true } });
+    expect(on.shields.find((s) => s.id === '3121:everlastingCrowd')!.raw).toBeCloseTo(0.8 * raw);
+  });
+
+  it('transformed items have no Manaflow slider', () => {
+    for (const id of ['3042', '3040', '3121', '2530']) expect(fx.MANAFLOW_ITEMS).not.toContain(id);
+  });
+
   it('Manaflow slider adds max mana and feeds the mana based passives', () => {
     const items = [real('3003', { mana: 600, abilityPower: 70 })];
     const r = calculateBuild(testChampion, 1, items, undefined, undefined, undefined, { sliders: { 'manaflow:3003': 360 }, enabled: {} });

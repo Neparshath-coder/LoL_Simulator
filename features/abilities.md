@@ -1,5 +1,7 @@
 # Feature: Champion abilities
 
+> In the build calculator the ability target can be an enemy setup instead of the manual inputs, see `enemies.md`.
+
 > Status: implemented
 
 ## Purpose
@@ -25,10 +27,12 @@ tooltip placeholders such as `{{ totaldamage }}` are never filled).
   (files are 50–500 KB). The normalised result (small) is cached in `localStorage` keyed by
   version + champion id; a quota error evicts older ability entries and is never fatal.
 - The cache key is `lolsim:abilities:p{PARSER_VERSION}:{version}:{championId}`
-  (`PARSER_VERSION` in `abilityParser.ts`, currently 5); **bump it after every parser or
+  (`PARSER_VERSION` in `abilityParser.ts`, currently 6); **bump it after every parser or
   shape change** so users do not keep stale results. Writing evicts entries of other
   patches and older parser versions. A result loaded from the `latest` fallback is not
   cached (the real patch folder is retried next time).
+- The same bin file also gives two champion stats Data Dragon lacks (AD per level, attack speed
+  ratio) as `statOverrides`, see `champion-stats.md`.
 - Both CDNs send `access-control-allow-origin: *`; Community Dragon returns a plain 404 for a
   missing patch folder, which the `latest` fallback relies on.
 

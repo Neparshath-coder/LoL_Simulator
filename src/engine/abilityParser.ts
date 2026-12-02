@@ -10,6 +10,7 @@
 import type {
   Ability, AbilityCharges, AbilityCost, AbilityIcon, AbilitySlot, AbilityValue, ChampionAbilities, ResourceType, ValueExpr,
 } from '../types';
+import { parseRootStatOverrides } from './champion';
 import { classifyValue } from './abilityClassify';
 import {
   calcExpr, containsUnparsed, dataValueExpr, findCalculation, findCaseInsensitive, findDataValue, rankSeries, type FormulaScope, type Json,
@@ -17,7 +18,7 @@ import {
 import { keywordLabels, leadingFormLabel, parseTooltip, type TooltipToken } from './abilityTooltip';
 
 /** Bump when the parser output changes (part of the data cache key). */
-export const PARSER_VERSION = 5;
+export const PARSER_VERSION = 6;
 
 /** Durations of effects that are not a damage window (slows, attack speed, vision, leashes, growth, buffs, tooltip copies). */
 const NON_DAMAGE_DURATION = /(slow|^as|[a-z]asduration|attackspeed|vision|stun|fear|leash|tether|tooltip|(?<!de)buff|onhit|growth)/;
@@ -447,7 +448,7 @@ export function buildChampionAbilities(input: AbilityParserInput): ChampionAbili
   const resourceName = String(dd?.partype ?? '');
   const championResource = { type: resourceFromName(resourceName), name: resourceName || 'None' };
   const abilities: Ability[] = [];
-  if (!root) return { version: input.version, patchFolder: input.patchFolder, championId, resource: championResource.type, resourceName: championResource.name, abilities };
+  if (!root) return { version: input.version, patchFolder: input.patchFolder, championId, resource: championResource.type, resourceName: championResource.name, abilities, statOverrides: parseRootStatOverrides(root) };
 
   const primaryPaths: string[] = (root.spells as string[]) ?? [];
   const passivePath: string | undefined = root.mCharacterPassiveSpell;
@@ -587,5 +588,5 @@ export function buildChampionAbilities(input: AbilityParserInput): ChampionAbili
   const keptPrimaries = primaries.filter((p) => !(p.slot !== 'P' && formSlots.has(p.slot) && p.values.length === 0 && !/[a-z]{4}/i.test(p.tooltip.replace(/\{\{[^}]*\}\}/g, ''))));
   const order = (s: AbilitySlot) => ['P', 'Q', 'W', 'E', 'R'].indexOf(s);
   const all = [...keptPrimaries, ...forms].sort((a, b) => order(a.slot) - order(b.slot));
-  return { version: input.version, patchFolder: input.patchFolder, championId, resource: championResource.type, resourceName: championResource.name, abilities: all };
+  return { version: input.version, patchFolder: input.patchFolder, championId, resource: championResource.type, resourceName: championResource.name, abilities: all, statOverrides: parseRootStatOverrides(root) };
 }

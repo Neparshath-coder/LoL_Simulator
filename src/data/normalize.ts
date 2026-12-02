@@ -27,6 +27,8 @@ export interface RawItem {
   inStore?: boolean;
   requiredChampion?: string;
   requiredAlly?: string;
+  /** Item id this item is a special (non-recipe) transformation of, e.g. Muramana -> Manamune. */
+  specialRecipe?: number;
 }
 
 const n = (v: number | undefined): number => (typeof v === 'number' && Number.isFinite(v) ? v : 0);
@@ -85,6 +87,22 @@ export function isBuyableOnSummonersRift(raw: RawItem): boolean {
 }
 
 /**
+ * Manaflow tear items transform into a fully stacked version that is not purchasable
+ * ("Transforms into X at 360 max Mana" in the base item's text). Data driven: the raw item
+ * has `specialRecipe` = base id, is on Summoner's Rift, and the buyable base item names it.
+ * Returns the base item id, or undefined (support/quest specialRecipe items never match).
+ */
+export function transformsFromTear(id: string, raw: RawItem, all: Record<string, RawItem>): string | undefined {
+  if (Number(id) > MAX_SR_ITEM_ID || raw.maps?.['11'] !== true || typeof raw.specialRecipe !== 'number') return undefined;
+  const baseId = String(raw.specialRecipe);
+  const base = all[baseId];
+  if (!base || !isBuyableOnSummonersRift(base)) return undefined;
+  const text = (base.description ?? '').replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ');
+  const name = raw.name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  return new RegExp(`Transforms into\\s+${name}\\s+at\\s+[\\d.]+\\s+max Mana`, 'i').test(text) ? baseId : undefined;
+}
+
+/**
  * Detects which role's quest reward unlocks an item, from the item graph (no id lists):
  * - Mid: built from a tier 2 boots item (tagged Boots, itself built from something) = tier 3 boots.
  * - Support: World Atlas (buyable, GoldPer + Lane, no `from`) and items built from an item tagged GoldPer + Lane.
@@ -111,7 +129,7 @@ export function isRoleTrigger(raw: RawItem, roleLock: Role | undefined): boolean
   return roleLock === 'mid' || (roleLock === 'support' && (raw.from?.length ?? 0) === 0);
 }
 
-export function normalizeItem(id: string, raw: RawItem, roleLock?: Role): Item {
+export function normalizeItem(id: string, raw: RawItem, roleLock?: Role, transformsFrom?: string): Item {
   const description = raw.description ?? '';
   return {
     id,
@@ -128,6 +146,7 @@ export function normalizeItem(id: string, raw: RawItem, roleLock?: Role): Item {
     image: raw.image.full,
     description,
     ...(roleLock ? { roleLock } : {}),
+    ...(transformsFrom ? { transformsFrom } : {}),
     ...(isRoleTrigger(raw, roleLock) ? { roleTrigger: true as const } : {}),
   };
 }
@@ -138,9 +157,12 @@ export function normalizeItems(data: Record<string, RawItem>): Item[] {
   const ids = Object.keys(data).sort((a, b) => Number(a) - Number(b));
   for (const id of ids) {
     const raw = data[id];
-    if (Number(id) > MAX_SR_ITEM_ID || !isBuyableOnSummonersRift(raw)) continue;
+    if (Number(id) > MAX_SR_ITEM_ID) continue;
+    const transformsFrom = transformsFromTear(id, raw, data);
+    if (!transformsFrom && !isBuyableOnSummonersRift(raw)) continue;
     if (byName.has(raw.name)) continue;
-    byName.set(raw.name, normalizeItem(id, raw, roleLockFor(id, raw, data)));
+    // Transformed items are never role locked (they carry no `from`, but guard anyway).
+    byName.set(raw.name, normalizeItem(id, raw, transformsFrom ? undefined : roleLockFor(id, raw, data), transformsFrom));
   }
   return [...byName.values()].sort((a, b) => a.name.localeCompare(b.name));
 }

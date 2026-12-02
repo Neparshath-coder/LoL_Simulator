@@ -22,4 +22,4 @@ cases (0 armor, negative armor, crit > 100%).
 
 ## Not included yet
 
-Penetration/lethality against a target, on-hit effects — see `TODO.md`. Cooldown metrics, damage amps, shields and EHP with shields come from item passives, see `item-effects.md`.
+On-hit effects — see `TODO.md`. Penetration / lethality against a specific enemy (EHP against an attacker, AA damage after armor) is in `enemies.md`. Cooldown metrics, damage amps, shields and EHP with shields come from item passives, see `item-effects.md`.

@@ -100,6 +100,7 @@ describe('itemTier and sorting', () => {
     expect(itemTier(makeItem('a', 1, {}, { tags: ['Trinket'] }))).toBe('other');
     expect(itemTier(makeItem('a', 1, {}, { tags: ['Boots'], from: ['x'] }))).toBe('boots');
     expect(itemTier(makeItem('a', 1, {}, { tags: ['Lane'] }))).toBe('starter');
+    expect(itemTier(makeItem('a', 1, {}, { transformsFrom: '3004' }))).toBe('legendary');
     expect(itemTier(makeItem('a', 1, {}, { tags: ['Jungle'] }))).toBe('starter');
     expect(itemTier(makeItem('a', 1, {}, { into: ['y'] }))).toBe('basic');
     expect(itemTier(makeItem('a', 1, {}, { tags: ['Lane'], into: ['y'] }))).toBe('basic');

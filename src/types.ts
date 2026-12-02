@@ -70,6 +70,8 @@ export interface ChampionBaseStats {
   attackDamage: number;
   /** Absolute base attacks per second at level 1. */
   attackSpeed: number;
+  /** Attack speed ratio (Community Dragon). Absent = base attack speed is used. */
+  attackSpeedRatio?: number;
   moveSpeed: number;
   attackRange: number;
   critChance: number;
@@ -124,6 +126,8 @@ export interface Item {
   roleLock?: Role;
   /** True for tier 3 boots and World Atlas: also pickable with role None, picking one switches the role to roleLock. */
   roleTrigger?: true;
+  /** Id of the base tear item (Manamune, ...) this fully stacked item transforms from; not buyable in the shop in game. */
+  transformsFrom?: string;
 }
 
 export interface Rune {
@@ -364,4 +368,6 @@ export interface ChampionAbilities {
   resource: ResourceType;
   resourceName: string;
   abilities: Ability[];
+  /** Champion numbers Data Dragon lacks (attack damage per level, attack speed ratio). Absent in old cache entries. */
+  statOverrides?: { attackDamagePerLevel?: number; attackSpeedRatio?: number };
 }

@@ -2,20 +2,12 @@ import { useMemo } from 'react';
 import type { ChampionAbilitiesState } from '../data/abilities';
 import type { AbilityContext } from '../engine/abilities';
 import { validateRanks } from '../engine/abilities';
+import { CUSTOM_TARGET, type AbilityTargetState } from '../engine/buildSetup';
 import { RANKED_SLOTS, slotMaxRanks, type RankedSlot } from '../engine/abilityView';
 import { AbilityList } from './AbilityList';
 import { NumberField } from './NumberField';
 
-export interface AbilityTargetState {
-  armor: number;
-  magicResist: number;
-  maxHp: number;
-  /** Percent 0..100 (the engine takes a fraction). */
-  currentHpPercent: number;
-  stacks: number;
-}
-
-export const DEFAULT_TARGET: AbilityTargetState = { armor: 80, magicResist: 50, maxHp: 2500, currentHpPercent: 100, stacks: 1 };
+export { DEFAULT_TARGET, type AbilityTargetState } from '../engine/buildSetup';
 
 interface Props {
   state: ChampionAbilitiesState;
@@ -24,8 +16,14 @@ interface Props {
   ctx: AbilityContext;
   ranks: Record<RankedSlot, number>;
   onRanksChange: (r: Record<RankedSlot, number>) => void;
+  /** Effective target (armor / MR / max HP from the selected enemy when one is chosen). */
   target: AbilityTargetState;
-  onTargetChange: (t: AbilityTargetState) => void;
+  onTargetChange: (patch: Partial<AbilityTargetState>) => void;
+  /** Setups that can be the target (the other side). */
+  targetOptions: ReadonlyArray<{ id: string; label: string }>;
+  /** `CUSTOM_TARGET` or the id of an option. */
+  targetSource: string;
+  onTargetSourceChange: (id: string) => void;
   checkedBuffs: ReadonlySet<string>;
   onToggleBuff: (key: string, on: boolean) => void;
 }
@@ -34,7 +32,8 @@ export function AbilityBuildPanel(p: Props) {
   const maxRanks = useMemo(() => slotMaxRanks(p.state.data?.abilities ?? []), [p.state.data]);
   const slots = RANKED_SLOTS.filter((s) => maxRanks[s] !== undefined);
   const warnings = validateRanks(slots.map((s) => ({ slot: s, rank: p.ranks[s], maxRank: maxRanks[s]! })), p.level);
-  const setTarget = (patch: Partial<AbilityTargetState>) => p.onTargetChange({ ...p.target, ...patch });
+  const setTarget = p.onTargetChange;
+  const locked = p.targetSource !== CUSTOM_TARGET && p.targetOptions.some((o) => o.id === p.targetSource);
   return (
     <section className="abilities-panel">
       <h2>Abilities</h2>
@@ -52,9 +51,25 @@ export function AbilityBuildPanel(p: Props) {
             </fieldset>
             <fieldset>
               <legend>Target</legend>
-              <label>Armor <NumberField min={-100} step={5} value={p.target.armor} onCommit={(n) => setTarget({ armor: n })} /></label>
-              <label>Magic resist <NumberField min={-100} step={5} value={p.target.magicResist} onCommit={(n) => setTarget({ magicResist: n })} /></label>
-              <label>Max HP <NumberField min={1} step={100} value={p.target.maxHp} onCommit={(n) => setTarget({ maxHp: n })} /></label>
+              <label>Target{' '}
+                <select value={locked ? p.targetSource : CUSTOM_TARGET} onChange={(e) => p.onTargetSourceChange(e.target.value)}>
+                  <option value={CUSTOM_TARGET}>Custom</option>
+                  {p.targetOptions.map((o) => (<option key={o.id} value={o.id}>{o.label}</option>))}
+                </select>
+              </label>
+              {locked ? (
+                <>
+                  <span>Armor <strong>{Math.round(p.target.armor)}</strong></span>
+                  <span>Magic resist <strong>{Math.round(p.target.magicResist)}</strong></span>
+                  <span>Max HP <strong>{Math.round(p.target.maxHp)}</strong></span>
+                </>
+              ) : (
+                <>
+                  <label>Armor <NumberField min={-100} step={5} value={p.target.armor} onCommit={(n) => setTarget({ armor: n })} /></label>
+                  <label>Magic resist <NumberField min={-100} step={5} value={p.target.magicResist} onCommit={(n) => setTarget({ magicResist: n })} /></label>
+                  <label>Max HP <NumberField min={1} step={100} value={p.target.maxHp} onCommit={(n) => setTarget({ maxHp: n })} /></label>
+                </>
+              )}
               <label>Current HP % <NumberField min={0} max={100} clamp step={5} value={p.target.currentHpPercent} onCommit={(n) => setTarget({ currentHpPercent: n })} /></label>
             </fieldset>
             <fieldset>

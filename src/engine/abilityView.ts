@@ -9,7 +9,7 @@ import {
   healOrShieldAmount, linearize, type AbilityContext, type TargetInputs, type LinearForm, type ValueBreakdown,
 } from './abilities';
 import { parseTokenName } from './abilityTooltip';
-import { attackSpeed, championStatsAtLevel } from './champion';
+import { ATTACK_SPEED_CAP, attackSpeed, attackSpeedRatioOf, championStatsAtLevel } from './champion';
 
 // ---------------------------------------------------------------------------
 // Number formatting
@@ -496,5 +496,5 @@ export function toTargetInputs(t: { armor: number; magicResist: number; maxHp: n
 /** Context for the Champions page: the champion at a level without items. */
 export function championAbilityContext(champion: Champion, level: number): AbilityContext {
   const base = championStatsAtLevel(champion, level);
-  return { base, total: base, level, attackSpeed: attackSpeed(champion.stats.base.attackSpeed, base.bonusAttackSpeed) };
+  return { base, total: base, level, attackSpeed: attackSpeed(champion.stats.base.attackSpeed, base.bonusAttackSpeed, ATTACK_SPEED_CAP, attackSpeedRatioOf(champion)) };
 }

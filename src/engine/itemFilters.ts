@@ -198,6 +198,7 @@ export function isElixir(item: Pick<Item, 'tags' | 'name'>): boolean {
 export function itemTier(item: Item): ItemTier {
   if (item.tags.includes('Consumable') || item.tags.includes('Trinket')) return 'other';
   if (item.tags.includes('Boots')) return 'boots';
+  if (item.transformsFrom) return 'legendary';
   const noFrom = item.from.length === 0;
   const noInto = item.into.length === 0;
   if (noFrom && noInto && (item.tags.includes('Lane') || item.tags.includes('Jungle'))) return 'starter';

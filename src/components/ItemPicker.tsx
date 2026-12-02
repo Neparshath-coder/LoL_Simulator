@@ -155,6 +155,11 @@ export function ItemPicker({ items, version, onPick, onClose }: Props) {
                     <li key={r.key}>{formatValue(selected.stats[r.key], r.format)} {r.label}</li>
                   ))}
                 </ul>
+                {selected.transformsFrom && (
+                  <p className="small muted">
+                    Fully stacked {items.find((i) => i.id === selected.transformsFrom)?.name ?? 'tear item'} (transforms at 360 max mana).
+                  </p>
+                )}
                 {passiveText(selected) !== '' && <p className="small">{passiveText(selected)}</p>}
                 {selectedMatch && selectedMatch.snippets.length > 0 && (
                   <div className="small muted">

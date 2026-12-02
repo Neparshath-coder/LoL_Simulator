@@ -24,6 +24,8 @@ support it.
    stored by champion id), a **role** (a row of role icon buttons, see `roles.md`) and a level (slider 1–18, 1–20 with the Top role).
 2. User fills up to 6 item slots (plus a 7th boots-only slot with the Bot role) via an item shop modal laid out like the in-game shop (search, stat filter icons on the left that also search item passives, details pane; see `item-shop.md`; items locked to another role are hidden, see `roles.md`). Slots can be
    cleared. Duplicates are allowed except for items Data Dragon marks as unique (MVP: allow all).
+   The fully stacked tear items (Muramana, Seraph's Embrace, Fimbulwinter, Diadem of Songs) are offered next
+   to their base items (Legendary section), see `data-loading.md`.
    Consumables (tag `Consumable`: Health Potion, Refillable Potion, Control Ward, elixirs) are
    **not** offered in the item slots.
    **Elixir slot**: one extra slot after the item slots, always shown, that holds at most one
@@ -44,9 +46,12 @@ support it.
 4. Rune page: picked with `RunePagePicker` (primary tree + keystone + 3 runes, secondary tree + 2 runes, 3 stat shards), see `runes.md`.
 5. Stacks: `StacksPanel` with a game time slider, kills, assists, out of combat and one slider per stacking rune (e.g. Conqueror). Gathering Storm reads the game time. Kill-based runes (Relentless Hunter, Ultimate Hunter, Grisly Mementos), items (Mejai's, Dark Seal, Hubris, Gluttonous Greaves) and champion passives (Rengar, Veigar, Bel'Veth, Swain) read the kill input. See `stacks.md`.
 6. Output: table with columns **Base (level)**, **From items**, **From runes** (only when a rune stat is non-zero), **From stacks** (only when non-zero), **From role** (only when non-zero), **Total** for every stat,
-   plus an extra row with final attack speed (attacks/s, capped at 2.5, approximation) and a derived-metrics panel (EHP physical/magic, damage reduction, AA DPS) and the build's total gold.
+   plus an extra row with final attack speed (attacks/s, `base AS + ratio × bonus AS`, capped at 2.5) and a derived-metrics panel (EHP physical/magic, damage reduction, AA DPS) and the build's total gold.
    When ability self-buffs are checked, **From abilities** and **Total (with abilities)** columns are added.
-7. Abilities: `AbilityBuildPanel` + `AbilityList` below the derived metrics — manual rank per slot with non-blocking warnings, target armor / MR / max HP / current HP %, buff stacks, every ability evaluated for the build (cooldown after haste, DPS, DPS while active, damage after resistances) and self-buff checkboxes. See `abilities.md`.
+7. Abilities: `AbilityBuildPanel` + `AbilityList` below the derived metrics — manual rank per slot with non-blocking warnings, target armor / MR / max HP / current HP % (Custom) or an enemy as target, buff stacks, every ability evaluated for the build (cooldown after haste, DPS, DPS while active, damage after resistances) and self-buff checkboxes. See `abilities.md`.
+   Output (6) and abilities (7) sit in one collapsible **Stats and abilities** section (`<details>`, open by default).
+   Its open state lives in the page, so it is shared across the You / Enemy tabs; collapse it to see the matchup section directly.
+8. Enemies: up to 5 enemy setups in tabs (You / Enemy 1–5), each edited with the same editor, and a matchup section with damage and effective HP both ways. See `enemies.md`.
 
 ## Not included yet
 

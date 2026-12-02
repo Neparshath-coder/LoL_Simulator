@@ -11,7 +11,8 @@ rejected (moved to `BADIDEAS.md` with the reason).
 - [ ] Exact Health Scaling shard / level-scaled rune values at levels 19–20 (currently the level-18 value)
 
 - [ ] Combine armor/magic penetration multiplicatively across items (currently summed)
-- [ ] Item uniqueness rules and boots limit in the build calculator
+- [ ] Item uniqueness rules and boots limit in the build calculator (e.g. Manamune + Muramana currently both apply Awe; in game unique passives don't stack)
+- [ ] Better item selection in the build calculator: copy / paste items (single slots or a whole build) between slots and between your setup and the enemy setups
 - [ ] Focus trap in the modals (item shop, champion picker): Tab can currently leave the dialog
 - [ ] Fuzzy search in the champion picker and item shop (typos and abbreviations, e.g. "mlphite", "bork", "ie"); search currently matches plain substrings
 - [ ] Component tests for the UI (only the engine and data layers have tests)
@@ -22,8 +23,8 @@ rejected (moved to `BADIDEAS.md` with the reason).
 - [ ] Stat-per-level charts (line chart of a stat from level 1 to 18)
 - [ ] Shareable build URLs (encode champion/level/items in the query string)
 - [ ] Patch selector (load an older Data Dragon version) and patch-to-patch diff
-- [ ] Use the real attack speed ratio per champion (from Community Dragon) instead of base AS
 - [ ] Item passives not yet modelled: heals (Protoplasm Harness, Death's Dance), damage reduction (Plated Steelcaps, Randuin's), enemy debuffs (Black Cleaver, Abyssal Mask), Rod of Ages level-up, Spirit Visage health regen
+- [ ] On-hit effect damage from items (Muramana Shock, Blade of the Ruined King, Nashor's Tooth, Wit's End, Recurve Bow, Kraken Slayer, Spellblade items, …) and champion on-hit passives, added to auto-attack DPS and to the matchup damage after resistances
 - [ ] Show permanent item passive stats (hastes, regen) on the Items page and value them for gold efficiency
 - [ ] Exact per-level tables for level-scaled item shields (currently linear 1–18, approx.)
 - [ ] Revitalize's extra 10 % heal/shield below 40 % health for Lifeline shields
@@ -34,7 +35,11 @@ rejected (moved to `BADIDEAS.md` with the reason).
 - [ ] Include kills/assists and rune stacks in shareable build URLs
 - [ ] Read stat shard values from Community Dragon `perks.json` instead of constants (needs description parsing)
 - [ ] Include the rune page in shareable build URLs
-- [ ] Enemy target: damage after armor/MR including lethality/penetration
+- [ ] Effective HP against an enemy's damage mix (weight physical / magic / true by their AA + ability DPS split)
+- [ ] Include enemy setups in shareable build URLs
+- [ ] "Copy my build" button for an enemy setup (start an enemy from your current build)
+- [ ] Enemy damage-reduction passives in matchups (Plated Steelcaps vs autos, Randuin's crit reduction)
+- [ ] Armor / magic resist reduction (Black Cleaver, Abyssal Mask) applied to the enemy in matchups
 - [ ] Hand-written corrections for abilities the generic Community Dragon parser shows as "unparsed" (e.g. `src/engine/abilityOverrides.ts`, documented with wiki source)
 - [ ] Include ability ranks, target inputs and ability buff toggles in shareable build URLs
 - [ ] Real form names from a Community Dragon locale file (form labels are guessed from tooltips / spell names)

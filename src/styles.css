@@ -137,6 +137,9 @@ th.sortable { cursor: pointer; user-select: none; }
 
 .stacks-panel { margin: 1rem 0; background: var(--panel); border: 1px solid var(--border); border-radius: 6px; padding: 0.5rem 0.75rem; }
 .stacks-panel > summary { cursor: pointer; font-weight: 600; }
+.stats-section { margin: 1rem 0; }
+.stats-section > summary { cursor: pointer; font-weight: 600; }
+.stats-section > summary:focus-visible { outline: 2px solid var(--accent, currentColor); outline-offset: 2px; }
 .stacks-inputs { display: flex; gap: 1rem; flex-wrap: wrap; align-items: center; margin: 0.6rem 0; }
 .stacks-inputs input[type='number'] { width: 5rem; }
 .stacks-inputs .check { display: flex; align-items: center; gap: 0.4rem; }
@@ -234,3 +237,23 @@ th.sortable { cursor: pointer; user-select: none; }
   .ability-card.weapon-attack { margin-left: 0.4rem; }
   .ability-table th { white-space: normal; }
 }
+
+/* Enemy setups: tabs and matchup */
+.setup-tabs { display: flex; gap: 0.4rem; flex-wrap: wrap; align-items: center; margin: 0.75rem 0; }
+.setup-tab { display: inline-flex; align-items: center; gap: 0.4rem; }
+.setup-tab.active { border-color: var(--accent); color: var(--accent); }
+.setup-tab-wrap { display: inline-flex; align-items: stretch; }
+.setup-tab-wrap .setup-tab { border-top-right-radius: 0; border-bottom-right-radius: 0; }
+.tab-remove { border-top-left-radius: 0; border-bottom-left-radius: 0; border-left: none; padding: 0.4rem 0.5rem; }
+.setup-tab-wrap.active .tab-remove { border-color: var(--accent); }
+.matchup-panel { margin-top: 1.5rem; }
+.matchup-card { background: var(--panel); border: 1px solid var(--border); border-radius: 6px; padding: 0.75rem 1rem; margin: 0.75rem 0; }
+.matchup-head { display: flex; align-items: center; gap: 0.6rem; margin-bottom: 0.5rem; }
+.matchup-row { display: grid; grid-template-columns: minmax(0, 2fr) minmax(220px, 1fr); gap: 1rem; margin-top: 0.75rem; }
+.matchup-block { min-width: 0; }
+.matchup-block h4 { margin: 0 0 0.3rem; }
+.matchup-table-wrap { overflow-x: auto; }
+.matchup-block .stat-table { min-width: 0; width: 100%; }
+.matchup-block dl { display: grid; grid-template-columns: 1fr auto; gap: 0.3rem 1rem; margin: 0; }
+.matchup-block dd { margin: 0; text-align: right; font-weight: 600; font-variant-numeric: tabular-nums; }
+@media (max-width: 760px) { .matchup-row { grid-template-columns: minmax(0, 1fr); } }

@@ -18,17 +18,33 @@ stat(n)        = base + growth × levelFactor(n)
 Applies to: HP, mana/resource, HP regen, mana regen, armor, MR, AD.
 Not scaled: movement speed, attack range, crit (0).
 
+### Community Dragon overrides (AD growth, attack speed ratio)
+
+Data Dragon is incomplete for two numbers, so they are taken from the champion's Community Dragon
+character record (`Characters/{Name}/CharacterRecords/Root` in `{id}.bin.json`, the same file the
+abilities are loaded from, so no extra request):
+
+| Stat | Data Dragon | Community Dragon field |
+|---|---|---|
+| AD per level | `attackdamageperlevel` is **0 for every champion** (verified on patch 16.23.1) | `damagePerLevelModifiable` |
+| Attack speed ratio | not provided | `attackSpeedRatioModifiable` |
+
+The overrides are merged into the Data Dragon champion (`applyChampionStatOverrides`) before any stat
+math. While the file is loading, or if it fails, the Data Dragon values are used (AD does not grow,
+ratio = base AS) and the UI shows a short note.
+
 ### Attack speed
 
 Attack-speed growth is a **percentage bonus**, not a flat value:
 
 ```
 bonusAS(n)  = attackspeedperlevel/100 × levelFactor(n) + itemBonusAS      (fractions)
-AS(n)       = baseAS + ratio × baseAS × bonusAS            (ratio ≈ baseAS — see limitation)
+AS(n)       = baseAS + ratio × bonusAS                                    (capped at 2.5)
 ```
 
-For the MVP we use `ratio = baseAS`, i.e. `AS = baseAS × (1 + bonusAS)`, and
-cap the result at 2.5 attacks/second. The UI marks AS as approximate.
+`ratio` is the champion's attack speed ratio from Community Dragon. Without it, the old approximation
+`ratio = baseAS` (i.e. `AS = baseAS × (1 + bonusAS)`) is used. For many champions the two differ
+(Malphite: base 0.736, ratio 0.638), so the approximation gets worse as bonus AS grows with level and items.
 
 ### UI
 

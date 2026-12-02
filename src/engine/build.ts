@@ -1,5 +1,5 @@
 import type { Champion, Item, Role, RuneTree, StatBlock } from '../types';
-import { attackSpeed, championStatsAtLevel, clampLevel } from './champion';
+import { ATTACK_SPEED_CAP, attackSpeed, attackSpeedRatioOf, championStatsAtLevel, clampLevel } from './champion';
 import { autoAttackDps, damageMultiplier, damageReduction, effectiveHp } from './derived';
 import {
   applyEffects, applyLate, computeShields, cooldownReduction, effectLines, emptyItemEffectInputs, isMelee, resolveEffects, shieldTotal,
@@ -46,6 +46,8 @@ export interface BuildResult {
   /** Move speed before the soft caps. */
   moveSpeedUncapped: number;
   baseAttackSpeed: number;
+  /** Attack speed ratio used (Community Dragon, else base attack speed). */
+  attackSpeedRatio: number;
   /** Final attacks per second (capped). */
   attackSpeed: number;
   attackSpeedUncapped: number;
@@ -118,6 +120,7 @@ export function calculateBuild(
   const resolved = resolveEffects(items, effectCtx);
   const pre = addStats(addStats(addStats(base, itemStats), fromRunes), fromStacks);
   const baseAS = champion.stats.base.attackSpeed;
+  const asRatio = attackSpeedRatioOf(champion);
 
   /** The whole pipeline once, with or without the enabled situational effects. */
   const pipeline = (situational: boolean) => {
@@ -143,8 +146,8 @@ export function calculateBuild(
     total.moveSpeed = moveSpeed;
     total.hpRegen = base.hpRegen * (1 + fromItems.baseHpRegenPercent) + fromItems.hpRegen;
     total.manaRegen = base.manaRegen * (1 + fromItems.baseManaRegenPercent) + fromItems.manaRegen;
-    const asUncapped = baseAS * (1 + total.bonusAttackSpeed);
-    const as = attackSpeed(baseAS, total.bonusAttackSpeed);
+    const asUncapped = baseAS + asRatio * total.bonusAttackSpeed;
+    const as = attackSpeed(baseAS, total.bonusAttackSpeed, ATTACK_SPEED_CAP, asRatio);
     const summaries = new Map([...passes.summaries, ...late.summaries]);
     return { fromItems, fromRole, total, moveSpeedUncapped, as, asUncapped, extras: passes.extras, summaries };
   };
@@ -178,6 +181,7 @@ export function calculateBuild(
     total: normal.total,
     moveSpeedUncapped: normal.moveSpeedUncapped,
     baseAttackSpeed: baseAS,
+    attackSpeedRatio: asRatio,
     attackSpeed: normal.as,
     attackSpeedUncapped: normal.asUncapped,
     derived: derivedOf(normal.total, normal.as, normal.extras),

@@ -8,7 +8,7 @@ A static single-page app. All data is fetched from Riot Data Dragon in the brows
 all stat math runs client-side.
 
 ```
-Data Dragon CDN (+ Community Dragon ability numbers, lazy per champion) ──► src/data (fetch + normalise + cache) ──► src/engine (pure math) ──► src/components / src/pages (React UI)
+Data Dragon CDN (+ Community Dragon ability numbers, AD growth and AS ratio, lazy per champion) ──► src/data (fetch + normalise + cache) ──► src/engine (pure math) ──► src/components / src/pages (React UI)
 ```
 
 ## Folder structure
@@ -25,11 +25,12 @@ LoL_Simulator/
     ├── types.ts              # shared types: StatBlock, Champion, Item, RuneTree, Rune, Role, RoleQuestData (units documented there)
     ├── data/
     │   ├── api.ts            # fetch versions/champion/item/runesReforged JSON, image + rune icon URLs, roleIconUrl + classIconUrl + statIconUrl (Community Dragon position / champion class / stat icons), loadGameData()
-    │   ├── normalize.ts      # raw Data Dragon -> Champion/Item/RuneTree, item filtering + de-duplication, item roleLock, role quest data (normalizeRoleQuests)
+    │   ├── normalize.ts      # raw Data Dragon -> Champion/Item/RuneTree, item filtering + de-duplication (plus fully stacked tear items via transformsFromTear), item roleLock, role quest data (normalizeRoleQuests)
     │   ├── cache.ts          # localStorage cache keyed by version (all access in try/catch), isUsableSnapshot check, withDefaultStats fills missing item stat keys
     │   ├── useGameData.tsx   # <GameDataProvider> + useGameData() hook
-    │   ├── abilities.ts      # per-champion ability load (DD champion/{Id}.json + Community Dragon bin, patch folder -> latest fallback), useChampionAbilities hook
-    │   └── abilityCache.ts   # localStorage cache of normalised abilities (lolsim:abilities:p{PARSER_VERSION}:{version}:{id}, latest fallback not cached)
+    │   ├── abilities.ts      # per-champion ability load (DD champion/{Id}.json + Community Dragon bin, patch folder -> latest fallback; also the root character record's AD per level + AS ratio as stat overrides), useChampionAbilities hook
+    │   ├── useSetupComputed.ts # per build setup: champion merged with the Community Dragon stat overrides, calculateBuild + abilities + buff contribution + combat stats / matchup side (called 6× by the build page: you + 5 enemy slots)
+│   └── abilityCache.ts   # localStorage cache of normalised abilities (lolsim:abilities:p{PARSER_VERSION}:{version}:{id}, latest fallback not cached)
     ├── engine/               # pure functions, no React / fetch; *.test.ts next to the code
     │   ├── stats.ts          # STAT_KEYS, emptyStats, addStats
     │   ├── champion.ts       # levelFactor, statAtLevel, attackSpeed (cap 2.5), championStatsAtLevel
@@ -37,7 +38,7 @@ LoL_Simulator/
     │   ├── itemParser.ts     # <stats> description parsing, Data Dragon stats mapping, merge
     │   ├── goldValues.ts     # gold per stat (ordered pure + residual reference items), fallback report, gold efficiency
     │   ├── derived.ts        # effective HP, damage reduction, auto-attack DPS
-    │   ├── moveSpeed.ts      # move speed soft caps
+    │   ├── moveSpeed.ts      # move speed soft caps (applyMoveSpeedSoftCap and its inverse removeMoveSpeedSoftCap)
     │   ├── runes.ts          # STAT_SHARDS constants, RunePage, shardStats, adaptiveType, selection helpers, validity, plainText
     │   ├── runeText.ts       # rune longDesc -> plain coloured lines (tag -> stat colour kind), level ranges and AD/AP/health ratios resolved for the build
     │   ├── roles.ts          # Role, ROLES, maxLevelForRole (Top quest: 20), canUseItem, rearrangeSlotsForRole, roleStats (Mid bonus AD/AP, Jungle MS), parseMidBonusPercent
@@ -52,10 +53,12 @@ LoL_Simulator/
     │   ├── abilityFixtures.ts# trimmed real DD/CDragon excerpts for tests
     │   ├── abilityView.ts    # ability display rows: wiki-style per-rank strings, scalings, build-evaluated values, slot grouping
     │   ├── abilityBuffs.ts   # checked ability self-buffs -> "From abilities" column (MS soft caps, AS cap)
+    │   ├── buildSetup.ts     # BuildSetup (one build: champion, level, role, items, elixir, runes, stacks, item inputs, ranks, buffs, ability target) + pure transitions (role change, item pick, add/remove enemy, target resolve)
+    │   ├── matchup.ts        # combat stats (situational + ability buffs), EHP against an attacker's penetration, AA and ability damage against a defender, matchup(a, b) both ways
     │   ├── build.ts          # calculateBuild(champion, level, items, runePage?, stacks?, role?, itemEffects?)
     │   └── fixtures.ts       # small hand-written test fixtures
-    ├── components/           # statMeta.ts (stat labels/formatting/colour kinds), ChampionPicker, ItemPicker (in-game-shop layout, see features/item-shop.md), RolePicker, RunePagePicker, StacksPanel, ItemEffectsPanel, AbilityList (abilities on both pages), AbilityBuildPanel (ranks / target / buff stacks), NumberField (number input keeping typed text), LevelSlider, Status, ErrorBoundary
-    └── pages/                # Champions, Items, BuildCalculator
+    ├── components/           # statMeta.ts (stat labels/formatting/colour kinds), ChampionPicker, ItemPicker (in-game-shop layout, see features/item-shop.md), RolePicker, RunePagePicker, StacksPanel, ItemEffectsPanel, AbilityList (abilities on both pages), AbilityBuildPanel (ranks / target (custom or a setup) / buff stacks), BuildEditor (full editor for one build setup, used for you and each enemy), MatchupPanel (one card per enemy, see features/enemies.md), NumberField (number input keeping typed text), LevelSlider, Status, ErrorBoundary
+    └── pages/                # Champions, Items, BuildCalculator (you + up to 5 enemy setups in tabs, editor, matchups)
 ```
 
 ## Layer rules

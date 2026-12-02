@@ -72,6 +72,30 @@ describe('normalizeItems', () => {
   });
 });
 
+describe('normalizeItems: fully stacked tear items', () => {
+  const tearDesc = (n: string) => `<mainText>Landing Abilities grants <scaleMana>3 max Mana</scaleMana>.<br>Transforms into <rarityLegendary>${n}</rarityLegendary> at <scaleMana>360 max Mana</scaleMana>.</mainText>`;
+  const hidden = { purchasable: false, base: 0, total: 2900, sell: 0 };
+  const data = {
+    '3004': rawItem({ name: 'Manamune', description: tearDesc('Muramana'), from: ['1'] }),
+    '3042': rawItem({ name: 'Muramana', gold: hidden, inStore: false, specialRecipe: 3004 }),
+    '323042': rawItem({ name: 'Muramana', gold: hidden, inStore: false, specialRecipe: 3004 }),
+    '3865': rawItem({ name: 'World Atlas', description: 'quest item' }),
+    '3866': rawItem({ name: 'Runic Compass', gold: hidden, inStore: false, specialRecipe: 3865 }),
+    '3042b': rawItem({ name: 'Wrong', gold: hidden, inStore: false, specialRecipe: 3004 }),
+    '3050': rawItem({ name: 'Other', gold: hidden, inStore: false, maps: { '12': true }, specialRecipe: 3004 }),
+  };
+
+  it('includes the transformed item with transformsFrom and excludes quest items, mode copies and name mismatches', () => {
+    const items = normalizeItems(data);
+    expect(items.map((i) => i.name).sort()).toEqual(['Manamune', 'Muramana', 'World Atlas']);
+    const m = items.find((i) => i.name === 'Muramana')!;
+    expect(m.id).toBe('3042');
+    expect(m.transformsFrom).toBe('3004');
+    expect(m.roleLock).toBeUndefined();
+    expect(items.find((i) => i.name === 'Manamune')!.transformsFrom).toBeUndefined();
+  });
+});
+
 describe('normalizeRuneTrees', () => {
   const rune = (id: number, name: string) => ({ id, key: name, icon: `i/${name}.png`, name, shortDesc: `s ${name}`, longDesc: `l ${name}` });
   const tree = (id: number, name: string, slots: unknown) => ({ id, key: name, icon: `t/${name}.png`, name, slots });

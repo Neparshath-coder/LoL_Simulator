@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  attackSpeed, championStatsAtLevel, clampLevel, levelFactor, statAtLevel,
+  applyChampionStatOverrides, attackSpeed, attackSpeedRatioOf, championStatsAtLevel, parseRootStatOverrides, clampLevel, levelFactor, statAtLevel,
 } from './champion';
 import { testChampion } from './fixtures';
 
@@ -34,6 +34,47 @@ describe('attackSpeed', () => {
     expect(attackSpeed(0.7, 10)).toBe(2.5);
   });
   it('supports a custom cap', () => expect(attackSpeed(1, 5, 3)).toBe(3));
+});
+
+describe('attack speed ratio', () => {
+  it('uses the ratio for the bonus part', () => {
+    expect(attackSpeed(0.736, 0.5, 2.5, 0.638)).toBeCloseTo(0.736 + 0.319, 10);
+  });
+  it('ratio defaults to base AS (old formula)', () => {
+    expect(attackSpeed(0.736, 0.5)).toBeCloseTo(0.736 * 1.5, 10);
+  });
+  it('attackSpeedRatioOf falls back to base AS', () => {
+    expect(attackSpeedRatioOf(testChampion)).toBe(testChampion.stats.base.attackSpeed);
+    const c = applyChampionStatOverrides(testChampion, { attackSpeedRatio: 0.6 });
+    expect(attackSpeedRatioOf(c)).toBe(0.6);
+  });
+});
+
+describe('applyChampionStatOverrides', () => {
+  it('replaces AD per level and ratio without mutating', () => {
+    const c = applyChampionStatOverrides(testChampion, { attackDamagePerLevel: 4.5, attackSpeedRatio: 0.625 });
+    expect(c.stats.perLevel.attackDamage).toBe(4.5);
+    expect(c.stats.base.attackSpeedRatio).toBe(0.625);
+    expect(testChampion.stats.perLevel.attackDamage).not.toBe(4.5);
+    expect(testChampion.stats.base.attackSpeedRatio).toBeUndefined();
+    expect(championStatsAtLevel(c, 11).attackDamage).toBeCloseTo(testChampion.stats.base.attackDamage + 4.5 * levelFactor(11), 10);
+  });
+  it('ignores missing or non-finite values', () => {
+    expect(applyChampionStatOverrides(testChampion, undefined)).toBe(testChampion);
+    expect(applyChampionStatOverrides(testChampion, { attackDamagePerLevel: NaN, attackSpeedRatio: 0 })).toBe(testChampion);
+  });
+});
+
+describe('parseRootStatOverrides', () => {
+  it('reads baseValue objects and plain numbers', () => {
+    expect(parseRootStatOverrides({ damagePerLevelModifiable: { baseValue: 3 }, attackSpeedRatioModifiable: { baseValue: 0.625 } }))
+      .toEqual({ attackDamagePerLevel: 3, attackSpeedRatio: 0.625 });
+    expect(parseRootStatOverrides({ damagePerLevelModifiable: 2.5 })).toEqual({ attackDamagePerLevel: 2.5 });
+  });
+  it('handles missing data', () => {
+    expect(parseRootStatOverrides(null)).toEqual({});
+    expect(parseRootStatOverrides({ attackSpeedRatioModifiable: 'x' })).toEqual({});
+  });
 });
 
 describe('championStatsAtLevel', () => {

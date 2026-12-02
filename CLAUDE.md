@@ -53,8 +53,8 @@ Riot **Data Dragon** (public CDN, no API key):
 - Images: `https://ddragon.leagueoflegends.com/cdn/{version}/img/champion/{image.full}` and `/img/item/{image.full}`
 - Champion detail (abilities text, icons, cooldown/cost/range): `https://ddragon.leagueoflegends.com/cdn/{version}/data/en_US/champion/{Id}.json`
 
-**Community Dragon** (extracted game files, public, no key) — ability numbers only, because
-Data Dragon's ability damage values are empty:
+**Community Dragon** (extracted game files, public, no key) — ability numbers, AD growth and the AS ratio, because
+Data Dragon's ability damage values are empty and its champion data lacks those two stats:
 
 - `https://raw.communitydragon.org/{major.minor}/game/data/characters/{id}/{id}.bin.json`
   (fallback `latest`), loaded lazily per champion, see `features/abilities.md`.
@@ -65,17 +65,19 @@ Known limitations of Data Dragon (must be handled, not ignored):
   shield power, …) are **not** in the `stats` object, only in the HTML `description`
   (`<stats>…</stats>` block). They have to be parsed from text.
 - `attackspeed` in champion data is the base attack speed; the champion-specific
-  **attack speed ratio** is not provided. We use base AS as the ratio (correct for most
-  champions) and flag this as an approximation.
+  **attack speed ratio** is not provided, and `attackdamageperlevel` is 0 for every
+  champion (patch 16.23). Both are read from the Community Dragon character record
+  (`damagePerLevelModifiable`, `attackSpeedRatioModifiable`), see `features/champion-stats.md`.
 - Item data contains non-purchasable / mode-specific items (Arena, ARAM-only, Ornn
   upgrades, turret items). Filter with `gold.purchasable`, `maps["11"]` (Summoner's
-  Rift) and `inStore !== false`.
+  Rift) and `inStore !== false`. Exception: the fully stacked tear items (Muramana, Seraph's
+  Embrace, Fimbulwinter, Diadem of Songs) are kept via `specialRecipe`, see `features/data-loading.md`.
 
 ## Key formulas
 
 - **Per-level growth** (official): `stat(n) = base + growth × (n − 1) × (0.7025 + 0.0175 × (n − 1))`
 - **Units**: every percent stat is stored as a fraction (0.25 = 25%); only the UI multiplies by 100
-- **Attack speed**: `AS = baseAS × (1 + bonusAS + growthAS × levelFactor)` (fractions), capped at 2.5 by default
+- **Attack speed**: `AS = baseAS + ratio × (bonusAS + growthAS × levelFactor)` (fractions, ratio from Community Dragon, base AS if missing), capped at 2.5 by default
 - **Damage multiplier** from resist r: `100 / (100 + r)` for r ≥ 0, `2 − 100 / (100 − r)` for r < 0
 - **Effective HP** = `HP / multiplier(armor)` (magic: same with MR) → `HP × (1 + armor/100)` for armor ≥ 0
 - **Move speed**: `(baseMS + flatMS) × (1 + percentMS)`, then soft caps (above 415 ×0.8, above 490 ×0.5)

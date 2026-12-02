@@ -4,7 +4,7 @@
  */
 import type { Ability, StatBlock } from '../types';
 import { buffStats, type AbilityContext } from './abilities';
-import { attackSpeed } from './champion';
+import { ATTACK_SPEED_CAP, attackSpeed } from './champion';
 import type { BuildResult } from './build';
 import { applyMoveSpeedSoftCap } from './moveSpeed';
 import { addStats, emptyStats } from './stats';
@@ -50,6 +50,6 @@ export function applyAbilityBuffs(result: BuildResult, contribution: StatBlock):
   const ms = applyMoveSpeedSoftCap((flat + contribution.moveSpeed) * (1 + result.total.moveSpeedPercent + contribution.moveSpeedPercent));
   total.moveSpeed = ms;
   const buff = { ...contribution, moveSpeed: ms - result.total.moveSpeed };
-  const as = attackSpeed(result.baseAttackSpeed, total.bonusAttackSpeed);
+  const as = attackSpeed(result.baseAttackSpeed, total.bonusAttackSpeed, ATTACK_SPEED_CAP, result.attackSpeedRatio);
   return { buff, total, attackSpeed: as, attackSpeedDelta: as - result.attackSpeed };
 }

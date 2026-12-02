@@ -149,3 +149,12 @@ describe('calculateBuild with Revitalize', () => {
     expect(calculateBuild(testChampion, 5, [], page).runes.healShieldPower).toBe(0);
   });
 });
+
+describe('attack speed ratio in calculateBuild', () => {
+  it('uses the champion ratio for bonus attack speed', () => {
+    const c = { ...testChampion, stats: { ...testChampion.stats, base: { ...testChampion.stats.base, attackSpeed: 0.7, attackSpeedRatio: 0.6 } } };
+    const r = calculateBuild(c, 1, []);
+    expect(r.attackSpeedRatio).toBe(0.6);
+    expect(r.attackSpeed).toBeCloseTo(0.7 + 0.6 * r.total.bonusAttackSpeed, 10);
+  });
+});

@@ -6,7 +6,7 @@ import { championImageUrl } from '../data/api';
 import { useChampionAbilities } from '../data/abilities';
 import { useGameData } from '../data/useGameData';
 import { championAbilityContext } from '../engine/abilityView';
-import { attackSpeed, championStatsAtLevel } from '../engine/champion';
+import { ATTACK_SPEED_CAP, applyChampionStatOverrides, attackSpeed, attackSpeedRatioOf, championStatsAtLevel } from '../engine/champion';
 import type { Champion, StatKey } from '../types';
 
 export function Champions({ selectedId }: { selectedId?: string }) {
@@ -49,12 +49,13 @@ function ChampionGrid({ champions, version }: { champions: Champion[]; version: 
   );
 }
 
-function ChampionDetail({ champion, version }: { champion: Champion; version: string }) {
+function ChampionDetail({ champion: ddChampion, version }: { champion: Champion; version: string }) {
   const [level, setLevel] = useState(1);
+  const abilities = useChampionAbilities(ddChampion.id);
+  const champion = useMemo(() => applyChampionStatOverrides(ddChampion, abilities.data?.statOverrides), [ddChampion, abilities.data]);
   const stats = championStatsAtLevel(champion, level);
   const { base, perLevel } = champion.stats;
   const baseAs = base.attackSpeed;
-  const abilities = useChampionAbilities(champion.id);
   const abilityCtx = useMemo(() => championAbilityContext(champion, level), [champion, level]);
 
   const rows: { key: StatKey; label: string; value: string; base: string; growth: string }[] = [
@@ -67,8 +68,8 @@ function ChampionDetail({ champion, version }: { champion: Champion; version: st
     row('Attack damage', 'attackDamage', stats.attackDamage, base.attackDamage, perLevel.attackDamage, 1),
     {
       key: 'bonusAttackSpeed',
-      label: 'Attack speed (approx.)',
-      value: formatNumber(attackSpeed(baseAs, stats.bonusAttackSpeed), 3),
+      label: 'Attack speed',
+      value: formatNumber(attackSpeed(baseAs, stats.bonusAttackSpeed, ATTACK_SPEED_CAP, attackSpeedRatioOf(champion)), 3),
       base: formatNumber(baseAs, 3),
       growth: `+${formatNumber(perLevel.attackSpeed * 100, 2)}%`,
     },
@@ -95,9 +96,11 @@ function ChampionDetail({ champion, version }: { champion: Champion; version: st
           ))}
         </tbody>
       </table>
-      <p className="muted small">
-        Attack speed uses base attack speed as the champion's attack speed ratio (approximation).
-      </p>
+      {abilities.status === 'loading' && <p className="muted small">Loading level growth from Community Dragon&hellip;</p>}
+      {abilities.status === 'error' && <p className="muted small">Attack damage growth unavailable (Data Dragon reports 0) and attack speed uses base attack speed as ratio.</p>}
+      {abilities.status === 'ready' && champion.stats.base.attackSpeedRatio === undefined && (
+        <p className="muted small">Attack speed ratio unavailable: base attack speed is used as the ratio (approximation).</p>
+      )}
       <h2>Abilities</h2>
       <p className="muted small">
         Every value is shown for all ranks. Damage, scalings and DPS use the champion's base stats at level {level} without items; DPS lists one number per rank

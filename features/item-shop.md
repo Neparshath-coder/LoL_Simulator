@@ -96,7 +96,10 @@ judge.
 ### Tiers (grid sections)
 
 From the item graph and tags: **Consumables** (tags Consumable or Trinket) →
-**Boots** (tag Boots) → **Starter** (no `from`, no `into`, tag Lane or Jungle) →
+**Boots** (tag Boots) → **Legendary** (fully stacked tear items, `transformsFrom` set; they have no `from`) →
+**Starter** (no `from`, no `into`, tag Lane or Jungle) →
 **Basic** (no `from`) → **Epic** (has `from` and `into`) → **Legendary** (has `from`, no `into`).
-The first rule that fits wins. Sections are shown in the order Starter, Boots, Basic, Epic,
+The first rule that fits wins. The details pane of a fully stacked tear item shows
+"Fully stacked {base item} (transforms at 360 max mana)".
+Sections are shown in the order Starter, Boots, Basic, Epic,
 Legendary, Consumables; items inside a section sort by cost, then name.

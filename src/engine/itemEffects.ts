@@ -101,7 +101,8 @@ export const ITEM = {
   youmuu: '3142', mercurial: '3139', phage: '3044', blackCleaver: '3071', trinity: '3078',
   crimson: '3171', guinsoo: '3124', rapidFirecannon: '3094', stormrazor: '3095', deadMans: '3742',
   flowingWater: '6616', ardent: '3504', immortalPath: '3168', hauntingGuise: '3147', liandry: '6653',
-  hexoptics: '2523', elixirIron: '2138', elixirSorcery: '2139', elixirWrath: '2140',
+  hexoptics: '2523', muramana: '3042', seraph: '3040', fimbulwinter: '3121', diadem: '2530',
+  elixirIron: '2138', elixirSorcery: '2139', elixirWrath: '2140',
 } as const;
 
 /** Items with a Manaflow slider (extra max mana gained by hitting with abilities). */
@@ -116,6 +117,10 @@ export const WIKI = {
   manamuneMaxManaPercent: 0.02,
   wintersBonusManaPercent: 0.15,
   circletHspPerBonusMana: 0.00005,
+  seraphBonusManaPercent: 0.02,
+  seraphShieldMaxManaPercent: 0.18,
+  everlastingShield: { base: 100, currentMana: 0.045 },
+  everlastingCrowdBonus: 0.8,
   yunTalPerStack: { melee: 0.004, ranged: 0.002 },
   yunTalMaxStacks: { melee: 63, ranged: 125 },
   yunTalCap: 0.25,
@@ -208,6 +213,16 @@ export const parseBonusDamageMax = (html: string): number | null => {
 /** Archangel's Staff Awe: fraction of bonus mana as AP. */
 export const parseArchangelAwe = (html: string): number | null => {
   const m = /Gain Ability Power equal to\s+([\d.]+)%\s+bonus Mana/i.exec(text(html));
+  return m ? frac(m[1]) : null;
+};
+/** Muramana Awe: fraction of maximum mana as bonus AD. */
+export const parseMuramanaAwe = (html: string): number | null => {
+  const m = /Gain\s+([\d.]+)%\s+max Mana as bonus Attack Damage/i.exec(text(html));
+  return m ? frac(m[1]) : null;
+};
+/** Fimbulwinter Everlasting: shield increase when more than one enemy is nearby. */
+export const parseEverlastingCrowdBonus = (html: string): number | null => {
+  const m = /Shield is increased by\s+([\d.]+)%\s+if more than one enemy/i.exec(text(html));
   return m ? frac(m[1]) : null;
 };
 /** Warmog's Vitality: fraction of item health. */
@@ -588,6 +603,51 @@ function buildEffects(itemsIn: ReadonlyArray<Item>, c: EffectContext): Built {
         break;
       }
       case ITEM.circlet: {
+        const s = new Sources(); const per = s.w(WIKI.circletHspPerBonusMana);
+        perm(s, 'harmony', 'Harmony', STAGE.mana, (w) => {
+          const hsp = Math.max(0, w.cur().mana - c.base.mana) * per; w.add.healShieldPower += hsp;
+          return `+${pct(hsp)} heal and shield power (0.5% per 100 bonus mana)`;
+        });
+        break;
+      }
+      case ITEM.muramana: {
+        const s = new Sources(); const p = s.pick(parseMuramanaAwe(html), WIKI.manamuneMaxManaPercent);
+        perm(s, 'awe', 'Awe', STAGE.mana, (w) => {
+          const ad = w.cur().mana * p; w.add.attackDamage += ad;
+          return `+${f1(ad)} attack damage (${pct(p)} of maximum mana)`;
+        });
+        break;
+      }
+      case ITEM.seraph: {
+        const s = new Sources(); const p = s.w(WIKI.seraphBonusManaPercent);
+        perm(s, 'awe', 'Awe', STAGE.mana, (w) => {
+          const ap = Math.max(0, w.cur().mana - c.base.mana) * p; w.add.abilityPower += ap;
+          return `+${f1(ap)} ability power (${pct(p)} of bonus mana)`;
+        });
+        const s2 = new Sources(); const sh = s2.w(WIKI.seraphShieldMaxManaPercent);
+        sit(s2, 'lifeline', 'Lifeline', `shield ${pct(sh)} of maximum mana (below 30% health)`, undefined, {
+          shield: (x) => ({ raw: sh * x.total.mana, type: 'all', scaled: true }),
+        });
+        break;
+      }
+      case ITEM.fimbulwinter: {
+        const s = new Sources(); const p = s.w(WIKI.wintersBonusManaPercent);
+        perm(s, 'awe', 'Awe', STAGE.mana, (w) => {
+          const hp = Math.max(0, w.cur().mana - c.base.mana) * p; w.add.hp += hp;
+          return `+${f1(hp)} health (${pct(p)} of bonus mana)`;
+        });
+        const s2 = new Sources(); const { base, currentMana } = s2.w(WIKI.everlastingShield);
+        sit(s2, 'everlasting', 'Everlasting', `shield ${base} + ${pct(currentMana)} of current mana (assumed full)`, undefined, {
+          shield: (x) => ({ raw: base + currentMana * x.total.mana, type: 'all', scaled: true }),
+        });
+        const s3 = new Sources(); const crowd = s3.pick(parseEverlastingCrowdBonus(html), WIKI.everlastingCrowdBonus);
+        s3.w(WIKI.everlastingShield);
+        sit(s3, 'everlastingCrowd', 'Everlasting (more than one enemy nearby)', `shield increased by ${pct(crowd)}`, undefined, {
+          shield: (x) => ({ raw: crowd * (base + currentMana * x.total.mana), type: 'all', scaled: true }), defaultOn: false,
+        });
+        break;
+      }
+      case ITEM.diadem: {
         const s = new Sources(); const per = s.w(WIKI.circletHspPerBonusMana);
         perm(s, 'harmony', 'Harmony', STAGE.mana, (w) => {
           const hsp = Math.max(0, w.cur().mana - c.base.mana) * per; w.add.healShieldPower += hsp;

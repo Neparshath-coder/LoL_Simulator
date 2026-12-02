@@ -32,12 +32,55 @@ export function levelAttackSpeedBonus(growthFraction: number, level: number): nu
 }
 
 /**
- * Final attacks per second: baseAS * (1 + bonus), capped.
- * Approximation: the champion-specific attack speed ratio is not in Data Dragon,
- * so base AS is used as the ratio (see features/champion-stats.md).
+ * Final attacks per second: baseAS + ratio * bonus, capped. `ratio` is the champion's attack speed ratio
+ * (Community Dragon); without it base AS is used (the old approximation, identical to baseAS * (1 + bonus)).
  */
-export function attackSpeed(baseAS: number, bonusFraction: number, cap = ATTACK_SPEED_CAP): number {
-  return Math.min(cap, baseAS * (1 + bonusFraction));
+export function attackSpeed(baseAS: number, bonusFraction: number, cap = ATTACK_SPEED_CAP, ratio = baseAS): number {
+  return Math.min(cap, baseAS + ratio * bonusFraction);
+}
+
+/** The attack speed ratio of a champion: the Community Dragon value when known, else its base attack speed. */
+export function attackSpeedRatioOf(champion: Champion): number {
+  const r = champion.stats.base.attackSpeedRatio;
+  return typeof r === 'number' && Number.isFinite(r) && r > 0 ? r : champion.stats.base.attackSpeed;
+}
+
+/** Champion numbers Data Dragon lacks or reports as 0 (from Community Dragon). */
+export interface ChampionStatOverrides {
+  attackDamagePerLevel?: number;
+  attackSpeedRatio?: number;
+}
+
+/** Returns a new champion with the override values applied where they are finite numbers; the input is not changed. */
+export function applyChampionStatOverrides(champion: Champion, overrides: ChampionStatOverrides | null | undefined): Champion {
+  if (!overrides) return champion;
+  const ad = overrides.attackDamagePerLevel;
+  const ratio = overrides.attackSpeedRatio;
+  const hasAd = typeof ad === 'number' && Number.isFinite(ad);
+  const hasRatio = typeof ratio === 'number' && Number.isFinite(ratio) && ratio > 0;
+  if (!hasAd && !hasRatio) return champion;
+  return {
+    ...champion,
+    stats: {
+      base: hasRatio ? { ...champion.stats.base, attackSpeedRatio: ratio } : champion.stats.base,
+      perLevel: hasAd ? { ...champion.stats.perLevel, attackDamage: ad } : champion.stats.perLevel,
+    },
+  };
+}
+
+/** Reads the overrides from the Community Dragon character root record (values may be `{ baseValue }` or plain numbers). */
+export function parseRootStatOverrides(root: unknown): ChampionStatOverrides {
+  const num = (v: unknown): number | undefined => {
+    const x = v && typeof v === 'object' ? (v as { baseValue?: unknown }).baseValue : v;
+    return typeof x === 'number' && Number.isFinite(x) ? x : undefined;
+  };
+  const r = (root && typeof root === 'object' ? root : {}) as Record<string, unknown>;
+  const out: ChampionStatOverrides = {};
+  const ad = num(r.damagePerLevelModifiable);
+  const ratio = num(r.attackSpeedRatioModifiable);
+  if (ad !== undefined) out.attackDamagePerLevel = ad;
+  if (ratio !== undefined && ratio > 0) out.attackSpeedRatio = ratio;
+  return out;
 }
 
 /** All stats of a champion at a level (no items). `bonusAttackSpeed` is the growth bonus. */

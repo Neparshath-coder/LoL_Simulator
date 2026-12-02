@@ -51,7 +51,11 @@ counts once. When a patch changes a constant below, update the constant and this
 | Archangel's Staff (3003) | Awe | DD: AP = 1 % **bonus** mana |
 | Winter's Approach (3119) | Awe | W: health = 15 % bonus mana |
 | Whispering Circlet (2526) | Harmony | W: heal & shield power = 0.5 % per 100 bonus mana (fraction = 0.00005 × bonus mana; 300 mana → 1.5 %) |
-| Tear, Archangel's, Manamune, Winter's Approach, Whispering Circlet | Manaflow | slider per item: bonus mana 0 – 360 (DD "up to 360" / "at 360 max Mana") |
+| Muramana (3042) | Awe | DD: bonus AD = 2 % **maximum** mana (`parseMuramanaAwe`, fallback W 2 %). Shock (on-hit / ability damage) is not modelled |
+| Seraph's Embrace (3040) | Awe | W: AP = 2 % **bonus** mana (DD text is an empty placeholder) |
+| Fimbulwinter (3121) | Awe | W: health = 15 % bonus mana (same constant as Winter's Approach; DD placeholder) |
+| Diadem of Songs (2530) | Harmony | W: heal & shield power = 0.5 % per 100 bonus mana (same constant as Whispering Circlet). Consonance (ally heal) is not modelled |
+| Tear, Archangel's, Manamune, Winter's Approach, Whispering Circlet | Manaflow | slider per item: bonus mana 0 – 360 (DD "up to 360" / "at 360 max Mana"). The fully stacked versions have no slider (their 1000 mana is already in the item stats) |
 | Warmog's Armor (3083) | Warmog's Vitality | DD: health = 12 % of bonus health **from item stats** (not from passives) |
 | Rod of Ages (6657) | Timeless | slider 0 – 10 stacks; DD: +10 health, +30 mana, +3 AP per stack. The level-up at 10 stacks is **not** modelled. |
 | Heartsteel (3084) | Colossal Consumption | number input: procs. DD: each proc gives 10 % of (70 + 6 % max health) health = 7 + 0.6 % max health, applied proc by proc on the current max health (**approx.**: real procs happened at a lower max health) |
@@ -99,6 +103,8 @@ to situational stats. `Situational` column = situational total − normal total.
 | Bloodthirster (3072) | Ichorshield | max shield W: 165 – 345 by level, approx. **Not** affected by heal & shield power or modifiers (wiki note) |
 | Eclipse (6692) | Ever Rising Moon | shield W: 150 + 40 % bonus AD (melee) / 75 + 20 % (ranged) |
 | Kaenic Rookern (2504) | Magebane | magic shield W: 15 % max health |
+| Seraph's Embrace (3040) | Lifeline | shield W: 18 % **maximum** mana (no flat base since V25.10; 90 s cooldown, below 30 % health) |
+| Fimbulwinter (3121) | Everlasting | shield W: 100 + 4.5 % **current** mana (current mana taken as full). Second toggle "Everlasting (more than one enemy nearby)" adds DD 80 % of that shield (`parseEverlastingCrowdBonus`, fallback W 80 %), off by default; both on = 1.8× |
 | Locket of the Iron Solari (3190) | Devotion (active) | shield DD: 290 – 360 by level, approx. |
 | Chainlaced Crushers (3173) | Noxian Persistence | magic shield W: 100 – 200 by level (approx.) + 8 % bonus health |
 | Armored Advance (3174) | Noxian Endurance | physical shield W: 100 – 200 by level (approx.) + 8 % bonus health |
@@ -214,5 +220,6 @@ Implementation details:
 
 Damage-only passives (on-hit, Spellblade, burns), heals (Protoplasm Harness heal, Death's Dance),
 damage reduction (Plated Steelcaps, Randuin's), enemy debuffs (Black Cleaver, Abyssal Mask),
-Rod of Ages level-up, Spirit Visage health regen, transformed items (Seraph's, Muramana,
-Fimbulwinter, Diadem of Songs, not purchasable), item passives on the Items page.
+Rod of Ages level-up, Spirit Visage health regen, item passives on the Items page.
+Fully stacked tear items (Seraph's, Muramana, Fimbulwinter, Diadem of Songs) **are** included
+(Wiki numbers read 2026-12-02, page history up to V26.01); see `data-loading.md` for how they are loaded.
