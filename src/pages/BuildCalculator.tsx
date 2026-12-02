@@ -2,13 +2,18 @@ import { Fragment, useMemo, useState } from 'react';
 import { ChampionPicker } from '../components/ChampionPicker';
 import { ItemPicker } from '../components/ItemPicker';
 import { RunePagePicker } from '../components/RunePagePicker';
+import { AbilityBuildPanel, DEFAULT_TARGET, type AbilityTargetState } from '../components/AbilityBuildPanel';
 import { StacksPanel } from '../components/StacksPanel';
 import { ItemEffectsPanel } from '../components/ItemEffectsPanel';
 import { RolePicker } from '../components/RolePicker';
 import { LevelSlider } from '../components/LevelSlider';
 import { formatNumber, formatValue, STAT_COLOR, STAT_ROWS, statClass } from '../components/statMeta';
 import { championImageUrl, itemImageUrl, runeIconUrl } from '../data/api';
+import { useChampionAbilities } from '../data/abilities';
 import { useGameData } from '../data/useGameData';
+import type { AbilityContext } from '../engine/abilities';
+import { applyAbilityBuffs, abilityBuffContribution } from '../engine/abilityBuffs';
+import { defaultRanks, toTargetInputs, type RankedSlot } from '../engine/abilityView';
 import { calculateBuild } from '../engine/build';
 import { isConsumable, isElixir } from '../engine/itemFilters';
 import { differs, emptyItemEffectInputs, itemEffectSliders } from '../engine/itemEffects';
@@ -43,6 +48,9 @@ export function BuildCalculator() {
   const [itemEffectInputs, setItemEffectInputs] = useState(emptyItemEffectInputs);
   const [pickerFor, setPickerFor] = useState<number | null>(null);
   const [elixir, setElixir] = useState<Item | null>(null);
+  const [abilityRanks, setAbilityRanks] = useState<Record<RankedSlot, number>>(() => defaultRanks(11));
+  const [abilityTarget, setAbilityTarget] = useState<AbilityTargetState>(DEFAULT_TARGET);
+  const [checkedBuffs, setCheckedBuffs] = useState<ReadonlySet<string>>(new Set());
 
   const champion = champId ? champions.find((c) => c.id === champId) : undefined;
   const visibleSlots = role === 'bot' ? slots : slots.slice(0, SLOTS);
@@ -57,6 +65,22 @@ export function BuildCalculator() {
     () => (champion ? calculateBuild(champion, level, chosen, runePage, { inputs: stackInputs, runeTrees }, { role, midBonusPercent: roleQuests.midBonusPercent, inJungle }, itemEffectInputs) : null),
     [champion, level, slots, elixir, role, inJungle, roleQuests, runePage, stackInputs, runeTrees, itemEffectInputs],
   );
+
+  const abilitiesState = useChampionAbilities(champId);
+  const abilityCtx = useMemo<AbilityContext | null>(
+    () => (result ? { base: result.base, total: result.total, level: result.level, attackSpeed: result.attackSpeed, target: toTargetInputs(abilityTarget), stacks: abilityTarget.stacks } : null),
+    [result, abilityTarget],
+  );
+  const withBuffs = useMemo(() => {
+    if (!result || !abilityCtx || !abilitiesState.data || checkedBuffs.size === 0) return null;
+    const contribution = abilityBuffContribution(abilitiesState.data.abilities, abilityRanks, abilityCtx, checkedBuffs);
+    return STAT_KEYS.some((k) => contribution[k] !== 0) ? applyAbilityBuffs(result, contribution) : null;
+  }, [result, abilityCtx, abilitiesState.data, abilityRanks, checkedBuffs]);
+  const toggleBuff = (key: string, on: boolean) => setCheckedBuffs((s) => { const n = new Set(s); if (on) n.add(key); else n.delete(key); return n; });
+  const pickChampion = (id: string) => {
+    if (id !== champId) { setAbilityRanks(defaultRanks(level)); setCheckedBuffs(new Set()); }
+    setChampId(id);
+  };
 
   const showRunes = result ? STAT_KEYS.some((k) => result.runes[k] !== 0) : false;
   const showRole = result ? STAT_KEYS.some((k) => result.role[k] !== 0) : false;
@@ -114,7 +138,7 @@ export function BuildCalculator() {
           champions={champions}
           version={version!}
           onClose={() => setChampPickerOpen(false)}
-          onPick={(c) => { setChampId(c.id); setChampPickerOpen(false); }}
+          onPick={(c) => { pickChampion(c.id); setChampPickerOpen(false); }}
         />
       )}
 
@@ -164,9 +188,9 @@ export function BuildCalculator() {
         <>
           <div className="panels">
             <table className="stat-table">
-              <thead><tr><th>Stat</th><th>Base (lvl {result.level})</th><th>From items</th>{showRole && <th>From role</th>}{showRunes && <th>From runes</th>}{showStacks && <th>From stacks</th>}<th>Total</th>{showSituational && <th>Situational</th>}{showSituational && <th>Total (situational)</th>}</tr></thead>
+              <thead><tr><th>Stat</th><th>Base (lvl {result.level})</th><th>From items</th>{showRole && <th>From role</th>}{showRunes && <th>From runes</th>}{showStacks && <th>From stacks</th>}<th>Total</th>{withBuffs && <th>From abilities</th>}{withBuffs && <th>Total (with abilities)</th>}{showSituational && <th>Situational</th>}{showSituational && <th>Total (situational)</th>}</tr></thead>
               <tbody>
-                {STAT_ROWS.filter((r) => result.base[r.key] !== 0 || result.items[r.key] !== 0 || result.runes[r.key] !== 0 || result.stacks[r.key] !== 0 || result.role[r.key] !== 0 || result.total[r.key] !== 0 || differs(result.situational[r.key], 0)).map((r) => (
+                {STAT_ROWS.filter((r) => result.base[r.key] !== 0 || result.items[r.key] !== 0 || result.runes[r.key] !== 0 || result.stacks[r.key] !== 0 || result.role[r.key] !== 0 || result.total[r.key] !== 0 || differs(result.situational[r.key], 0) || (withBuffs?.buff[r.key] ?? 0) !== 0).map((r) => (
                   <tr key={r.key}>
                     <td className={statClass(STAT_COLOR[r.key])}>{r.label}</td>
                     <td className="num">{formatValue(result.base[r.key], r.format)}</td>
@@ -175,6 +199,8 @@ export function BuildCalculator() {
                     {showRunes && <td className="num">{result.runes[r.key] === 0 ? '-' : formatValue(result.runes[r.key], r.format)}</td>}
                     {showStacks && <td className="num">{result.stacks[r.key] === 0 ? '-' : formatValue(result.stacks[r.key], r.format)}</td>}
                     <td className="num strong">{formatValue(result.total[r.key], r.format)}</td>
+                    {withBuffs && <td className="num">{withBuffs.buff[r.key] === 0 ? '-' : formatValue(withBuffs.buff[r.key], r.format)}</td>}
+                    {withBuffs && <td className="num strong">{formatValue(withBuffs.total[r.key], r.format)}</td>}
                     {showSituational && <td className="num">{differs(result.situational[r.key], 0) ? formatValue(result.situational[r.key], r.format) : '-'}</td>}
                     {showSituational && <td className="num strong">{formatValue(result.situationalTotal[r.key], r.format)}</td>}
                   </tr>
@@ -190,6 +216,8 @@ export function BuildCalculator() {
                     {formatNumber(result.attackSpeed, 3)}
                     {result.attackSpeedUncapped > result.attackSpeed && <span className="muted small"> (capped, {formatNumber(result.attackSpeedUncapped, 2)})</span>}
                   </td>
+                  {withBuffs && <td className="num">{differs(withBuffs.attackSpeedDelta, 0) ? formatNumber(withBuffs.attackSpeedDelta, 3) : '-'}</td>}
+                  {withBuffs && <td className="num strong">{formatNumber(withBuffs.attackSpeed, 3)}</td>}
                   {showSituational && <td className="num">{differs(result.situationalAttackSpeedDelta, 0) ? formatNumber(result.situationalAttackSpeedDelta, 3) : '-'}</td>}
                   {showSituational && <td className="num strong">{formatNumber(result.situationalAttackSpeed, 3)}</td>}
                 </tr>
@@ -249,6 +277,14 @@ export function BuildCalculator() {
               <p className="muted small">Only stat shards, Revitalize and stacking runes (see Stacks) change the numbers; other runes are shown but not modelled.</p>
             </aside>
           </div>
+          {abilityCtx && (
+            <AbilityBuildPanel
+              state={abilitiesState} version={version!} level={result.level} ctx={abilityCtx}
+              ranks={abilityRanks} onRanksChange={setAbilityRanks}
+              target={abilityTarget} onTargetChange={setAbilityTarget}
+              checkedBuffs={checkedBuffs} onToggleBuff={toggleBuff}
+            />
+          )}
         </>
       )}
     </section>

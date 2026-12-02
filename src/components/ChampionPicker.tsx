@@ -35,7 +35,14 @@ export function ChampionPicker({ champions, version, onPick, onClose }: Props) {
             placeholder="Search champions"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
-            onKeyDown={(e) => { if (e.key === 'Enter' && shown.length > 0) onPick(shown[0]); }}
+            onKeyDown={(e) => {
+              if (shown.length === 0) return;
+              if (e.key === 'Enter') onPick(shown[0]);
+              else if (e.key === 'Tab' && !e.shiftKey && query.trim() !== '') {
+                e.preventDefault();
+                onPick(shown[0]);
+              }
+            }}
           />
           <div className="role-buttons" role="radiogroup" aria-label="Role filter">
             <button

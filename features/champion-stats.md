@@ -34,7 +34,8 @@ cap the result at 2.5 attacks/second. The UI marks AS as approximate.
 
 - Champion grid with search and role (tag) filter.
 - Champion page (`#/champions/{id}`): stat table with a level slider (1–18), showing for each stat the value
-  at the chosen level, the base value and the per-level growth.
+  at the chosen level, the base value and the per-level growth; below it an **Abilities**
+  section (all ranks, wiki style, DPS from base stats at the chosen level), see `abilities.md`.
 
 ## Tests
 

@@ -18,7 +18,9 @@ support it.
    (Community Dragon class icons via `classIconUrl(tag)` in `src/data/api.ts`
    (`.../rcp-fe-lol-champion-details/global/default/role-icon-{tag}.png`); a button falls back
    to the class name as text if its icon fails to load), a grid of portraits with
-   name and roles; Enter picks the first match, Escape/backdrop closes; the selection is
+   name and roles; Enter picks the first match, Tab also picks the first match once a
+   search has been typed (with an empty search, Tab keeps moving focus as normal; Shift+Tab
+   is never captured), Escape/backdrop closes; the selection is
    stored by champion id), a **role** (a row of role icon buttons, see `roles.md`) and a level (slider 1–18, 1–20 with the Top role).
 2. User fills up to 6 item slots (plus a 7th boots-only slot with the Bot role) via an item shop modal laid out like the in-game shop (search, stat filter icons on the left that also search item passives, details pane; see `item-shop.md`; items locked to another role are hidden, see `roles.md`). Slots can be
    cleared. Duplicates are allowed except for items Data Dragon marks as unique (MVP: allow all).
@@ -43,6 +45,8 @@ support it.
 5. Stacks: `StacksPanel` with a game time slider, kills, assists, out of combat and one slider per stacking rune (e.g. Conqueror). Gathering Storm reads the game time. Kill-based runes (Relentless Hunter, Ultimate Hunter, Grisly Mementos), items (Mejai's, Dark Seal, Hubris, Gluttonous Greaves) and champion passives (Rengar, Veigar, Bel'Veth, Swain) read the kill input. See `stacks.md`.
 6. Output: table with columns **Base (level)**, **From items**, **From runes** (only when a rune stat is non-zero), **From stacks** (only when non-zero), **From role** (only when non-zero), **Total** for every stat,
    plus an extra row with final attack speed (attacks/s, capped at 2.5, approximation) and a derived-metrics panel (EHP physical/magic, damage reduction, AA DPS) and the build's total gold.
+   When ability self-buffs are checked, **From abilities** and **Total (with abilities)** columns are added.
+7. Abilities: `AbilityBuildPanel` + `AbilityList` below the derived metrics — manual rank per slot with non-blocking warnings, target armor / MR / max HP / current HP %, buff stacks, every ability evaluated for the build (cooldown after haste, DPS, DPS while active, damage after resistances) and self-buff checkboxes. See `abilities.md`.
 
 ## Not included yet
 

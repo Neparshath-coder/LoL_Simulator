@@ -29,14 +29,18 @@ ability rotations, enemy behaviour or RNG. Those are future ideas (see `TODO.md`
    efficiency.
 3. **Build calculator** — pick a champion, a level and up to 6 items and see the final
    stats plus derived metrics (effective HP, auto-attack DPS, …).
-4. **Always current** — data comes from Riot's Data Dragon so a new patch needs no code
-   change.
+4. **Champion abilities** — every ability (all forms / weapons) with damage, scalings,
+   cost, cooldown, CC, shields, heals, DPS, … per rank and evaluated for a build
+   (see `features/abilities.md`).
+5. **Always current** — data comes from Riot's Data Dragon (and Community Dragon for ability
+   numbers) so a new patch needs no code change.
 
 ### Non-goals (for now)
 
 - No backend, no accounts, no database. It is a static site.
-- No full combat simulation (abilities and champion passives are not modelled; item passives
-  and actives are modelled only as stats, situational stats and shields, see `features/item-effects.md`).
+- No full combat simulation: abilities are shown and evaluated one at a time (numbers,
+  scalings, DPS), but there are no rotations or fights; item passives and actives are
+  modelled only as stats, situational stats and shields, see `features/item-effects.md`.
 - No use of the authenticated Riot API (match data, summoners).
 
 ## Data source
@@ -47,6 +51,13 @@ Riot **Data Dragon** (public CDN, no API key):
 - Champions: `https://ddragon.leagueoflegends.com/cdn/{version}/data/en_US/champion.json`
 - Items: `https://ddragon.leagueoflegends.com/cdn/{version}/data/en_US/item.json`
 - Images: `https://ddragon.leagueoflegends.com/cdn/{version}/img/champion/{image.full}` and `/img/item/{image.full}`
+- Champion detail (abilities text, icons, cooldown/cost/range): `https://ddragon.leagueoflegends.com/cdn/{version}/data/en_US/champion/{Id}.json`
+
+**Community Dragon** (extracted game files, public, no key) — ability numbers only, because
+Data Dragon's ability damage values are empty:
+
+- `https://raw.communitydragon.org/{major.minor}/game/data/characters/{id}/{id}.bin.json`
+  (fallback `latest`), loaded lazily per champion, see `features/abilities.md`.
 
 Known limitations of Data Dragon (must be handled, not ignored):
 

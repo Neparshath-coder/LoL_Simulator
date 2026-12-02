@@ -198,3 +198,39 @@ th.sortable { cursor: pointer; user-select: none; }
   .shop-scope { flex-direction: row; flex-wrap: wrap; align-items: center; }
   .shop-grid, .shop-details { overflow: visible; }
 }
+
+/* Abilities */
+.abilities-panel { margin: 1.5rem 0; }
+.ability-inputs { display: flex; gap: 1rem; flex-wrap: wrap; margin-bottom: 0.75rem; }
+.ability-inputs fieldset { border: 1px solid var(--border); border-radius: 6px; display: flex; gap: 0.75rem; flex-wrap: wrap; align-items: center; background: var(--panel); }
+.ability-inputs input[type='number'] { width: 5.5rem; }
+.ability-slot-group h3 { margin: 1.2rem 0 0.4rem; color: var(--accent); }
+.ability-card { background: var(--panel); border: 1px solid var(--border); border-radius: 6px; padding: 0.6rem 0.75rem; margin-bottom: 0.6rem; }
+.ability-card.weapon-attack { margin-left: 1.25rem; border-style: dashed; margin-bottom: 0.25rem; }
+.ability-head { display: flex; gap: 0.6rem; align-items: center; }
+.ability-head img { border-radius: 6px; flex-shrink: 0; }
+.ability-noicon { display: inline-flex; width: 48px; height: 48px; align-items: center; justify-content: center; border: 1px solid var(--border); border-radius: 6px; color: var(--muted); flex-shrink: 0; }
+.ability-slot { padding: 0 0.35rem; border: 1px solid var(--accent); border-radius: 4px; color: var(--accent); font-size: 0.75rem; }
+.ability-group { margin-left: 0.4rem; padding: 0 0.35rem; border: 1px solid var(--muted); border-radius: 4px; font-size: 0.75rem; color: var(--muted); }
+.ability-desc { margin: 0.4rem 0; cursor: pointer; overflow-wrap: anywhere; }
+.ability-desc.clamp { display: -webkit-box; -webkit-line-clamp: 3; line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+.ability-table { width: 100%; font-size: 0.88rem; }
+.ability-table th { font-weight: 500; color: var(--muted); white-space: nowrap; width: 1%; vertical-align: top; }
+.ability-table td { overflow-wrap: anywhere; }
+.ability-table tr.ab-summary th, .ability-table tr.ab-summary td { font-weight: 600; background: color-mix(in srgb, var(--accent) 8%, var(--panel)); }
+.ab-part.tone-physical { color: var(--stat-ad); }
+.ab-part.tone-magic { color: var(--stat-ap); }
+.ab-part.tone-true { color: var(--stat-true); }
+.ab-part.tone-mixed { color: var(--stat-adaptive); }
+.ab-part.tone-heal { color: var(--stat-heal); }
+.ab-part.tone-shield { color: var(--stat-shield); }
+.ab-part.tone-cc { color: var(--stat-status); }
+.ab-part.tone-muted { color: var(--muted); font-size: 0.8rem; }
+.ab-part.inferred { cursor: help; text-decoration: underline dotted; }
+.ab-part.unparsed { border-bottom: 1px dashed var(--danger); }
+.ab-flag { color: var(--danger); font-size: 0.75rem; }
+.ab-buff-check { display: inline-flex; align-items: center; gap: 0.3rem; margin-left: 0.4rem; font-size: 0.8rem; }
+@media (max-width: 600px) {
+  .ability-card.weapon-attack { margin-left: 0.4rem; }
+  .ability-table th { white-space: normal; }
+}

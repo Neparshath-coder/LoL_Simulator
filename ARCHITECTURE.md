@@ -8,7 +8,7 @@ A static single-page app. All data is fetched from Riot Data Dragon in the brows
 all stat math runs client-side.
 
 ```
-Data Dragon CDN ──► src/data (fetch + normalise + cache) ──► src/engine (pure math) ──► src/components / src/pages (React UI)
+Data Dragon CDN (+ Community Dragon ability numbers, lazy per champion) ──► src/data (fetch + normalise + cache) ──► src/engine (pure math) ──► src/components / src/pages (React UI)
 ```
 
 ## Folder structure
@@ -27,7 +27,9 @@ LoL_Simulator/
     │   ├── api.ts            # fetch versions/champion/item/runesReforged JSON, image + rune icon URLs, roleIconUrl + classIconUrl + statIconUrl (Community Dragon position / champion class / stat icons), loadGameData()
     │   ├── normalize.ts      # raw Data Dragon -> Champion/Item/RuneTree, item filtering + de-duplication, item roleLock, role quest data (normalizeRoleQuests)
     │   ├── cache.ts          # localStorage cache keyed by version (all access in try/catch), isUsableSnapshot check, withDefaultStats fills missing item stat keys
-    │   └── useGameData.tsx   # <GameDataProvider> + useGameData() hook
+    │   ├── useGameData.tsx   # <GameDataProvider> + useGameData() hook
+    │   ├── abilities.ts      # per-champion ability load (DD champion/{Id}.json + Community Dragon bin, patch folder -> latest fallback), useChampionAbilities hook
+    │   └── abilityCache.ts   # localStorage cache of normalised abilities (lolsim:abilities:p{PARSER_VERSION}:{version}:{id}, latest fallback not cached)
     ├── engine/               # pure functions, no React / fetch; *.test.ts next to the code
     │   ├── stats.ts          # STAT_KEYS, emptyStats, addStats
     │   ├── champion.ts       # levelFactor, statAtLevel, attackSpeed (cap 2.5), championStatsAtLevel
@@ -42,9 +44,17 @@ LoL_Simulator/
     │   ├── stacks.ts         # StackInputs (kills/assists/rune stacks), rune/item text parsers, champion passive constants, stackStats
     │   ├── itemEffects.ts    # item passives/actives: permanent stats, situational stats, shields, extras (amps, cooldown progression); DD text parsers + wiki constants
     │   ├── itemFilters.ts    # item shop: stat groups (stats + passive text, icon per group), tiers
+    │   ├── abilityFormula.ts # Community Dragon formula parts -> ValueExpr, mStat mapping
+    │   ├── abilityTooltip.ts # tooltip placeholders with wrapping tag and nearby words
+    │   ├── abilityClassify.ts# value kind, damage type, CC type, buff stat, amp / passive-effect roles (heuristics)
+    │   ├── abilityParser.ts  # buildChampionAbilities (PARSER_VERSION): forms, Aphelios weapons, costs, charges, values, derived totals
+    │   ├── abilities.ts      # evaluate values, cooldown after haste, effectiveCooldown (charges), DPS, DPS while active, damage after resists, rank warnings, buff stats
+    │   ├── abilityFixtures.ts# trimmed real DD/CDragon excerpts for tests
+    │   ├── abilityView.ts    # ability display rows: wiki-style per-rank strings, scalings, build-evaluated values, slot grouping
+    │   ├── abilityBuffs.ts   # checked ability self-buffs -> "From abilities" column (MS soft caps, AS cap)
     │   ├── build.ts          # calculateBuild(champion, level, items, runePage?, stacks?, role?, itemEffects?)
     │   └── fixtures.ts       # small hand-written test fixtures
-    ├── components/           # statMeta.ts (stat labels/formatting/colour kinds), ChampionPicker, ItemPicker (in-game-shop layout, see features/item-shop.md), RolePicker, RunePagePicker, StacksPanel, ItemEffectsPanel, LevelSlider, Status, ErrorBoundary
+    ├── components/           # statMeta.ts (stat labels/formatting/colour kinds), ChampionPicker, ItemPicker (in-game-shop layout, see features/item-shop.md), RolePicker, RunePagePicker, StacksPanel, ItemEffectsPanel, AbilityList (abilities on both pages), AbilityBuildPanel (ranks / target / buff stacks), NumberField (number input keeping typed text), LevelSlider, Status, ErrorBoundary
     └── pages/                # Champions, Items, BuildCalculator
 ```
 

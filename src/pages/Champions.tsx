@@ -1,8 +1,11 @@
 import { useMemo, useState } from 'react';
+import { AbilityList } from '../components/AbilityList';
 import { LevelSlider } from '../components/LevelSlider';
 import { formatNumber, STAT_COLOR, statClass } from '../components/statMeta';
 import { championImageUrl } from '../data/api';
+import { useChampionAbilities } from '../data/abilities';
 import { useGameData } from '../data/useGameData';
+import { championAbilityContext } from '../engine/abilityView';
 import { attackSpeed, championStatsAtLevel } from '../engine/champion';
 import type { Champion, StatKey } from '../types';
 
@@ -51,6 +54,8 @@ function ChampionDetail({ champion, version }: { champion: Champion; version: st
   const stats = championStatsAtLevel(champion, level);
   const { base, perLevel } = champion.stats;
   const baseAs = base.attackSpeed;
+  const abilities = useChampionAbilities(champion.id);
+  const abilityCtx = useMemo(() => championAbilityContext(champion, level), [champion, level]);
 
   const rows: { key: StatKey; label: string; value: string; base: string; growth: string }[] = [
     row('Health', 'hp', stats.hp, base.hp, perLevel.hp),
@@ -93,6 +98,12 @@ function ChampionDetail({ champion, version }: { champion: Champion; version: st
       <p className="muted small">
         Attack speed uses base attack speed as the champion's attack speed ratio (approximation).
       </p>
+      <h2>Abilities</h2>
+      <p className="muted small">
+        Every value is shown for all ranks. Damage, scalings and DPS use the champion's base stats at level {level} without items; DPS lists one number per rank
+        (damage of one cast divided by the cooldown, or the charge recharge time when that is longer).
+      </p>
+      <AbilityList state={abilities} version={version} ctx={abilityCtx} />
     </section>
   );
 }

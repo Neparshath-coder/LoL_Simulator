@@ -13,6 +13,7 @@ rejected (moved to `BADIDEAS.md` with the reason).
 - [ ] Combine armor/magic penetration multiplicatively across items (currently summed)
 - [ ] Item uniqueness rules and boots limit in the build calculator
 - [ ] Focus trap in the modals (item shop, champion picker): Tab can currently leave the dialog
+- [ ] Fuzzy search in the champion picker and item shop (typos and abbreviations, e.g. "mlphite", "bork", "ie"); search currently matches plain substrings
 - [ ] Component tests for the UI (only the engine and data layers have tests)
 
 - [ ] Compare two builds side by side
@@ -34,7 +35,21 @@ rejected (moved to `BADIDEAS.md` with the reason).
 - [ ] Read stat shard values from Community Dragon `perks.json` instead of constants (needs description parsing)
 - [ ] Include the rune page in shareable build URLs
 - [ ] Enemy target: damage after armor/MR including lethality/penetration
-- [ ] Ability damage at a given rank with ratios (needs ability data, Data Dragon is incomplete)
+- [ ] Hand-written corrections for abilities the generic Community Dragon parser shows as "unparsed" (e.g. `src/engine/abilityOverrides.ts`, documented with wiki source)
+- [ ] Include ability ranks, target inputs and ability buff toggles in shareable build URLs
+- [ ] Real form names from a Community Dragon locale file (form labels are guessed from tooltips / spell names)
+- [ ] Aphelios weapon on-hit effects (the game data has no on-hit text)
+- [ ] Understand Community Dragon `mStat` 13-16 (Kindred W, Zac costs, Ekko W, Olaf W)
+- [ ] Ability fixes (open issues from the abilities review, see `features/abilities.md`):
+  - [ ] Glued value names from `prettyName` ("Msincrease", "Rdamage", "Addamage", "Total shield ing", "Packmatefrenzy max count ers"): extend the known-word list (ms, as, ad, ap, cd, q, r, on, ...) and fix splits inside words like "shielding" / "counters"
+  - [ ] Mutually exclusive variants are summed into "Damage per cast" (Heimerdinger R, Hwei Q, Nidalee R pounce / swipe / takedown)
+  - [ ] Lockout cooldowns inflate DPS (Karthus Q, Bel'Veth R)
+  - [ ] Hwei W buff exists only in its forms
+  - [ ] Percent values not recognised as percent (Aphelios "Bonus as", "Heal amount spell", "Secondary minion penalty"; Nidalee "Passive percent ms", "Pounce cooldown" without unit)
+  - [ ] Rank 0 still shows non-rank-scaled values (Annie E ally move speed 37.65 %)
+  - [ ] `NumberField` with `min` but no clamp (target max HP): typing "0" is replaced by "1" mid-edit
+  - [ ] Ability scalings: check and complete the scalings shown per ability (missing or wrong ratios, unknown `mStat` 13-16, bonus vs total stat basis)
+- [ ] Ability rotations / combos (full damage of a combo vs the target)
 - [ ] Time-to-kill vs a target dummy
 - [ ] Use the item shop layout (stat filters) on the Items page too
 - [ ] Detailed, colour-coded item descriptions (tooltip like the rune one, using the item text tags)
