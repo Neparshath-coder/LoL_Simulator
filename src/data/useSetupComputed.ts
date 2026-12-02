@@ -26,7 +26,7 @@ export interface SetupComputed {
  * calls this a fixed number of times (you + 5 enemy slots); the ability loading uses the shared session cache.
  */
 export function useSetupComputed(setup: BuildSetup | null): SetupComputed {
-  const { champions, runeTrees, roleQuests } = useGameData();
+  const { champions, runeTrees, roleQuests, shardData } = useGameData();
   const champId = setup?.champId ?? null;
   const ddChampion = useMemo(() => (champId ? champions.find((c) => c.id === champId) : undefined), [champions, champId]);
   const abilitiesState = useChampionAbilities(champId);
@@ -34,8 +34,8 @@ export function useSetupComputed(setup: BuildSetup | null): SetupComputed {
   const overrides = abilitiesState.data?.statOverrides;
   const champion = useMemo(() => (ddChampion ? applyChampionStatOverrides(ddChampion, overrides) : undefined), [ddChampion, overrides]);
   const result = useMemo(
-    () => (champion && setup ? calculateSetup(setup, champion, runeTrees, roleQuests.midBonusPercent) : null),
-    [champion, setup?.level, setup?.slots, setup?.elixir, setup?.role, setup?.inJungle, setup?.runePage, setup?.stackInputs, setup?.itemEffectInputs, runeTrees, roleQuests],
+    () => (champion && setup ? calculateSetup(setup, champion, runeTrees, roleQuests.midBonusPercent, shardData.values) : null),
+    [champion, setup?.level, setup?.slots, setup?.elixir, setup?.role, setup?.roleQuestCompleted, setup?.inJungle, setup?.runePage, setup?.stackInputs, setup?.itemEffectInputs, runeTrees, roleQuests, shardData],
   );
   const abilities = abilitiesState.data?.abilities ?? null;
   const contribution = useMemo(

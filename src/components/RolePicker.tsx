@@ -7,10 +7,12 @@ interface Props {
   onRoleChange: (role: Role) => void;
   inJungle: boolean;
   onInJungleChange: (v: boolean) => void;
+  questCompleted: boolean;
+  onQuestCompletedChange: (v: boolean) => void;
   quests: RoleQuestData;
 }
 
-export function RolePicker({ role, onRoleChange, inJungle, onInJungleChange, quests }: Props) {
+export function RolePicker({ role, onRoleChange, inJungle, onInJungleChange, questCompleted, onQuestCompletedChange, quests }: Props) {
   const lines = role === 'none' ? [] : quests.rewards[role];
   return (
     <div className="role-picker">
@@ -44,6 +46,11 @@ export function RolePicker({ role, onRoleChange, inJungle, onInJungleChange, que
           })}
         </div>
       </div>
+      {role !== 'none' && (
+        <label className="small">
+          <input type="checkbox" checked={questCompleted} onChange={(e) => onQuestCompletedChange(e.target.checked)} /> Quest completed
+        </label>
+      )}
       {role === 'jungle' && (
         <label className="small">
           <input type="checkbox" checked={inJungle} onChange={(e) => onInJungleChange(e.target.checked)} /> In jungle / river

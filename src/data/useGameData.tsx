@@ -1,6 +1,8 @@
 import { createContext, createElement, useCallback, useContext, useEffect, useState, type ReactNode } from 'react';
 import type { Champion, Item, RoleQuestData, RuneTree } from '../types';
 import { loadGameData } from './api';
+import { loadShardData } from './shards';
+import { FALLBACK_SHARD_DATA, type ShardData } from '../engine/runes';
 
 export interface GameData {
   status: 'loading' | 'ready' | 'error';
@@ -9,6 +11,8 @@ export interface GameData {
   items: Item[];
   runeTrees: RuneTree[];
   roleQuests: RoleQuestData;
+  /** Stat shard numbers from Community Dragon (constant fallback until loaded or when it fails; see fromData). */
+  shardData: ShardData;
   error: string | null;
   retry: () => void;
 }
@@ -24,7 +28,7 @@ const GameDataContext = createContext<GameData | null>(null);
 function useLoadGameData(): GameData {
   const [attempt, setAttempt] = useState(0);
   const [state, setState] = useState<Omit<GameData, 'retry'>>({
-    status: 'loading', version: null, champions: [], items: [], runeTrees: [], roleQuests: EMPTY_QUESTS, error: null,
+    status: 'loading', version: null, champions: [], items: [], runeTrees: [], roleQuests: EMPTY_QUESTS, shardData: FALLBACK_SHARD_DATA, error: null,
   });
 
   useEffect(() => {
@@ -33,7 +37,7 @@ function useLoadGameData(): GameData {
     loadGameData().then(
       (d) => {
         if (!cancelled) {
-          setState({ status: 'ready', version: d.version, champions: d.champions, items: d.items, runeTrees: d.runeTrees, roleQuests: d.roleQuests, error: null });
+          setState((s) => ({ status: 'ready', version: d.version, champions: d.champions, items: d.items, runeTrees: d.runeTrees, roleQuests: d.roleQuests, shardData: s.shardData, error: null }));
         }
       },
       (e: unknown) => {
@@ -44,6 +48,17 @@ function useLoadGameData(): GameData {
     );
     return () => { cancelled = true; };
   }, [attempt]);
+
+  // Shard values load in the background once the version is known; they never block or fail the app.
+  const version = state.version;
+  useEffect(() => {
+    if (!version) return;
+    let cancelled = false;
+    loadShardData(version).then((shardData) => {
+      if (!cancelled) setState((s) => ({ ...s, shardData }));
+    });
+    return () => { cancelled = true; };
+  }, [version]);
 
   const retry = useCallback(() => setAttempt((a) => a + 1), []);
   return { ...state, retry };

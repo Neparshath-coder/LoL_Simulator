@@ -56,6 +56,8 @@ Riot **Data Dragon** (public CDN, no API key):
 **Community Dragon** (extracted game files, public, no key) — ability numbers, AD growth and the AS ratio, because
 Data Dragon's ability damage values are empty and its champion data lacks those two stats:
 
+- `https://raw.communitydragon.org/{major.minor}/plugins/rcp-be-lol-game-data/global/default/v1/perks.json`
+  (fallback `latest`) for the stat shard values (Data Dragon has no shard data), see `features/runes.md`.
 - `https://raw.communitydragon.org/{major.minor}/game/data/characters/{id}/{id}.bin.json`
   (fallback `latest`), loaded lazily per champion, see `features/abilities.md`.
 
@@ -99,8 +101,8 @@ Details live in `features/*.md`.
    TypeScript functions with unit tests. React components never contain stat math.
 2. **Never hard-code patch data.** Champion/item numbers always come from Data Dragon.
    Only gold-value reference items and formula constants may be constants. Exception:
-   rune stat shard values (Data Dragon has no shard data) live in `src/engine/runes.ts`
-   and are documented in `features/runes.md`. Second exception: kill-based champion
+   fallback rune stat shard values (used when Community Dragon `perks.json` cannot be read)
+   live in `src/engine/runes.ts` and are documented in `features/runes.md`. Second exception: kill-based champion
    passives and the item numbers missing from Data Dragon's text (Glory per kill/assist,
    Hubris) live in `src/engine/stacks.ts` and are documented in `features/stacks.md`. Third exception:
    role quest numbers Data Dragon does not give (Top level cap 20, Jungle move speed)

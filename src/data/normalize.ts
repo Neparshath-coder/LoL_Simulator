@@ -208,8 +208,12 @@ function normalizeRune(raw: unknown): Rune | null {
   return { id, key, name, icon, shortDesc: str(raw.shortDesc) ?? '', longDesc: str(raw.longDesc) ?? '' };
 }
 
+/** In-game tree order; Data Dragon lists them differently. Unknown keys go last in file order. */
+const RUNE_TREE_ORDER = ['Precision', 'Domination', 'Sorcery', 'Resolve', 'Inspiration'];
+
 /**
- * runesReforged.json -> RuneTree[]. Keeps file order; skips malformed trees, slots and runes.
+ * runesReforged.json -> RuneTree[]. Sorted into the in-game order (Precision, Domination, Sorcery,
+ * Resolve, Inspiration; unknown keys last in file order); skips malformed trees, slots and runes.
  * Slot 0 of every tree is the keystone row (by position).
  */
 export function normalizeRuneTrees(raw: unknown): RuneTree[] {
@@ -230,7 +234,14 @@ export function normalizeRuneTrees(raw: unknown): RuneTree[] {
     }
     trees.push({ id, key, name, icon, slots });
   }
-  return trees;
+  const rank = (key: string): number => {
+    const i = RUNE_TREE_ORDER.indexOf(key);
+    return i === -1 ? RUNE_TREE_ORDER.length : i;
+  };
+  return trees
+    .map((tree, index) => ({ tree, index }))
+    .sort((a, b) => rank(a.tree.key) - rank(b.tree.key) || a.index - b.index)
+    .map((e) => e.tree);
 }
 
 const stripTags = (html: string): string =>

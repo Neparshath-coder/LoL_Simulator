@@ -26,18 +26,40 @@ export const TOP_QUEST_MAX_LEVEL = 20;
 export const JUNGLE_MS_PERCENT = 0.04;
 export const JUNGLE_MS_PERCENT_OUT_OF_COMBAT = 0.08;
 
-export function maxLevelForRole(role: Role): number {
-  return role === 'top' ? TOP_QUEST_MAX_LEVEL : MAX_LEVEL;
+/** Level cap of the role; the Top cap of 20 needs the completed quest (`questCompleted`, default true). */
+export function maxLevelForRole(role: Role, questCompleted = true): number {
+  return role === 'top' && questCompleted ? TOP_QUEST_MAX_LEVEL : MAX_LEVEL;
 }
 
-/** Items without a role lock are usable by everyone; locked items only by their own role. */
-export function canUseItem(item: Pick<Item, 'roleLock'>, role: Role): boolean {
-  return !item.roleLock || item.roleLock === role;
+/**
+ * Items that are the reward of a quest: tier 3 boots (Mid) and the support upgrades built from Bounty of Worlds.
+ * Derived from the item graph flags: Mid items, and Support items that are not role triggers (World Atlas is the trigger and stays free).
+ * Jungle pets are not rewards (you start with them).
+ */
+export function isQuestRewardItem(item: Pick<Item, 'roleLock' | 'roleTrigger'>): boolean {
+  return item.roleLock === 'mid' || (item.roleLock === 'support' && item.roleTrigger !== true);
+}
+
+/** Items without a role lock are usable by everyone; locked items only by their own role (and quest rewards only with the completed quest). */
+export function canUseItem(item: Pick<Item, 'roleLock' | 'roleTrigger'>, role: Role, questCompleted = true): boolean {
+  if (item.roleLock && item.roleLock !== role) return false;
+  return questCompleted || !isQuestRewardItem(item);
 }
 
 /** May the item be picked in the item picker under this role? Trigger items are also pickable with role None. */
-export function canPickItem(item: Pick<Item, 'roleLock' | 'roleTrigger'>, role: Role): boolean {
-  return canUseItem(item, role) || (role === 'none' && item.roleTrigger === true);
+export function canPickItem(item: Pick<Item, 'roleLock' | 'roleTrigger'>, role: Role, questCompleted = true): boolean {
+  return canUseItem(item, role, questCompleted) || (role === 'none' && item.roleTrigger === true);
+}
+
+/** Why a quest reward item cannot be picked while the quest is not completed, else null. */
+export function questBlockReason(item: Pick<Item, 'roleLock' | 'roleTrigger'>, role: Role, questCompleted: boolean): string | null {
+  if (questCompleted || role === 'none' || item.roleLock !== role || !isQuestRewardItem(item)) return null;
+  return `Requires the ${roleLabel(role)} quest to be completed`;
+}
+
+/** Bot has an extra (7th) boots slot, but only with the completed quest. */
+export function hasBotBootsSlot(role: Role, questCompleted = true): boolean {
+  return role === 'bot' && questCompleted;
 }
 
 /** The role after picking an item: a trigger item switches role None to its roleLock. */
@@ -80,8 +102,9 @@ export interface RoleStatsInput {
 }
 
 /** Stats granted by the completed role quest (zeros where the role gives no stats). */
-export function roleStats(role: Role, midBonusPercent: number | null, input: RoleStatsInput): StatBlock {
+export function roleStats(role: Role, midBonusPercent: number | null, input: RoleStatsInput, questCompleted = true): StatBlock {
   const s = emptyStats();
+  if (!questCompleted) return s;
   if (role === 'mid' && midBonusPercent !== null && midBonusPercent > 0) {
     s.attackDamage = midBonusPercent * Math.max(0, input.bonusAd);
     s.abilityPower = midBonusPercent * Math.max(0, input.totalAp);
@@ -95,16 +118,17 @@ export function roleStats(role: Role, midBonusPercent: number | null, input: Rol
  * Slots after a role change: items the new role cannot use are cleared. Slots 0-5 are the
  * main slots, slot 6 is the Bot boots slot. Switching to Bot moves the first boots item of
  * the main slots into the (empty) boots slot and clears any other boots there; leaving Bot
- * clears the boots slot.
+ * clears the boots slot. Without the completed quest nothing is unlocked: reward items are cleared and Bot has no boots slot.
  */
 export function rearrangeSlotsForRole(
   slots: ReadonlyArray<Item | null>,
   _fromRole: Role,
   toRole: Role,
   mainSlots = 6,
+  questCompleted = true,
 ): (Item | null)[] {
-  const out = slots.map((x) => (x && canUseItem(x, toRole) ? x : null));
-  if (toRole !== 'bot') return out.map((x, i) => (i < mainSlots ? x : null));
+  const out = slots.map((x) => (x && canUseItem(x, toRole, questCompleted) ? x : null));
+  if (!hasBotBootsSlot(toRole, questCompleted)) return out.map((x, i) => (i < mainSlots ? x : null));
   const isBoots = (i: Item | null) => !!i && i.tags.includes('Boots');
   let boots = out[mainSlots] ?? null;
   for (let i = 0; i < mainSlots; i++) {

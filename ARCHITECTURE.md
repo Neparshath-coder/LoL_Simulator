@@ -8,7 +8,7 @@ A static single-page app. All data is fetched from Riot Data Dragon in the brows
 all stat math runs client-side.
 
 ```
-Data Dragon CDN (+ Community Dragon ability numbers, AD growth and AS ratio, lazy per champion) ──► src/data (fetch + normalise + cache) ──► src/engine (pure math) ──► src/components / src/pages (React UI)
+Data Dragon CDN (+ Community Dragon ability numbers, AD growth and AS ratio, lazy per champion; stat shard values from perks.json, in the background) ──► src/data (fetch + normalise + cache) ──► src/engine (pure math) ──► src/components / src/pages (React UI)
 ```
 
 ## Folder structure
@@ -29,6 +29,8 @@ LoL_Simulator/
     │   ├── cache.ts          # localStorage cache keyed by version (all access in try/catch), isUsableSnapshot check, withDefaultStats fills missing item stat keys
     │   ├── useGameData.tsx   # <GameDataProvider> + useGameData() hook
     │   ├── abilities.ts      # per-champion ability load (DD champion/{Id}.json + Community Dragon bin, patch folder -> latest fallback; also the root character record's AD per level + AS ratio as stat overrides), useChampionAbilities hook
+    │   ├── patch.ts          # patchFolderOf(version): Data Dragon version -> Community Dragon major.minor folder
+    │   ├── shards.ts         # loadShardData(version): Community Dragon perks.json -> ShardData (patch folder -> latest fallback, localStorage cache, constants as fallback)
     │   ├── useSetupComputed.ts # per build setup: champion merged with the Community Dragon stat overrides, calculateBuild + abilities + buff contribution + combat stats / matchup side (called 6× by the build page: you + 5 enemy slots)
 │   └── abilityCache.ts   # localStorage cache of normalised abilities (lolsim:abilities:p{PARSER_VERSION}:{version}:{id}, latest fallback not cached)
     ├── engine/               # pure functions, no React / fetch; *.test.ts next to the code
@@ -39,11 +41,12 @@ LoL_Simulator/
     │   ├── itemParser.ts     # <stats> description parsing, Data Dragon stats mapping, merge
     │   ├── goldValues.ts     # gold per stat (ordered pure + residual reference items), fallback report, gold efficiency
     │   ├── derived.ts        # effective HP, damage reduction, auto-attack DPS
-    │   ├── moveSpeed.ts      # move speed soft caps (applyMoveSpeedSoftCap and its inverse removeMoveSpeedSoftCap)
-    │   ├── runes.ts          # STAT_SHARDS constants, RunePage, shardStats, adaptiveType, selection helpers, validity, plainText
+    │   ├── moveSpeed.ts      # move speed before caps (moveSpeedBeforeCaps, Celerity effectiveness) and soft caps (applyMoveSpeedSoftCap and its inverse removeMoveSpeedSoftCap)
+    │   ├── runes.ts          # STAT_SHARDS rows, ShardValues + parseShardValues (perks.json) + FALLBACK_SHARD_VALUES, RunePage, shardStats, adaptiveType, selection helpers, validity, plainText
+    │   ├── runeEffects.ts    # permanent rune stats parsed from longDesc (Transcendence, Celerity, Jack of All Trades), distinctItemStats, runeNotes
     │   ├── runeText.ts       # rune longDesc -> plain coloured lines (tag -> stat colour kind), level ranges and AD/AP/health ratios resolved for the build
-    │   ├── roles.ts          # Role, ROLES, maxLevelForRole (Top quest: 20), canUseItem, rearrangeSlotsForRole, roleStats (Mid bonus AD/AP, Jungle MS), parseMidBonusPercent
-    │   ├── stacks.ts         # StackInputs (kills/assists/rune stacks), rune/item text parsers, champion passive constants, stackStats
+    │   ├── roles.ts          # Role, ROLES, quest completed flag (isQuestRewardItem, questBlockReason, hasBotBootsSlot), maxLevelForRole (Top quest: 20), canUseItem, rearrangeSlotsForRole, roleStats (Mid bonus AD/AP, Jungle MS), parseMidBonusPercent
+    │   ├── stacks.ts         # StackInputs (kills/assists/rune stacks/rune conditions), rune/item text parsers, situational runes (Absolute Focus, Conditioning, …), champion passive constants, stackStats
     │   ├── itemEffects.ts    # item passives/actives: permanent stats, situational stats, shields, extras (amps, cooldown progression); DD text parsers + wiki constants
     │   ├── itemFilters.ts    # item shop: stat groups (stats + passive text, icon per group), tiers, fuzzy name filter
     │   ├── itemAliases.ts    # EXTRA_ITEM_ALIASES (community item abbreviations missing from DD colloq), itemSearchAliases

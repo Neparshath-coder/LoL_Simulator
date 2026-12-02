@@ -10,7 +10,7 @@ export interface GameDataSnapshot {
 }
 
 /** Bump when the normalised shape changes so stale caches are ignored. */
-const PREFIX = 'lolsim:data:v10:';
+const PREFIX = 'lolsim:data:v11:';
 
 /** A snapshot is cacheable/usable only with champions, items and (non-empty) rune trees. */
 export function isUsableSnapshot(s: Partial<GameDataSnapshot> | null | undefined, version: string): s is GameDataSnapshot {

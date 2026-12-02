@@ -14,3 +14,12 @@ export function removeMoveSpeedSoftCap(capped: number): number {
   if (capped <= 475) return 415 + (capped - 415) / 0.8;
   return 490 + (capped - 475) / 0.5;
 }
+
+/**
+ * Move speed before the soft caps: (base + flat bonus) * (1 + percent bonus).
+ * `bonusEffectiveness` (Celerity: 0.07) makes all bonus move speed (flat and percent) that much more effective; base move speed is not a bonus.
+ */
+export function moveSpeedBeforeCaps(base: number, bonusFlat: number, bonusPercent: number, bonusEffectiveness = 0): number {
+  const m = 1 + bonusEffectiveness;
+  return (base + bonusFlat * m) * (1 + bonusPercent * m);
+}

@@ -94,7 +94,7 @@ describe('calculateBuild with a rune page', () => {
 
   it('adds shards as a separate block and to the total', () => {
     const r = calculateBuild(testChampion, 1, [], page(['adaptive', null, 'health']));
-    expect(r.runes.attackDamage).toBeCloseTo(5.4);
+    expect(r.runes.attackDamage).toBe(5.4);
     expect(r.runes.hp).toBe(65);
     expect(r.total.attackDamage).toBeCloseTo(65.4);
     expect(r.total.hp).toBe(665);
@@ -103,7 +103,7 @@ describe('calculateBuild with a rune page', () => {
 
   it('scales the health scaling shard by level', () => {
     expect(calculateBuild(testChampion, 1, [], page([null, 'healthScaling', null])).runes.hp).toBe(10);
-    expect(calculateBuild(testChampion, 18, [], page([null, 'healthScaling', null])).runes.hp).toBe(200);
+    expect(calculateBuild(testChampion, 18, [], page([null, 'healthScaling', null])).runes.hp).toBe(180);
   });
 
   it('decides adaptive from the items (AP items -> AP) and from the Mage tie rule', () => {

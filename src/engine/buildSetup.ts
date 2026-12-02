@@ -8,8 +8,8 @@ import { defaultRanks, type RankedSlot } from './abilityView';
 import { calculateBuild, type BuildResult } from './build';
 import { emptyItemEffectInputs, type ItemEffectInputs } from './itemEffects';
 import { pickBlockReason } from './itemRules';
-import { maxLevelForRole, pickItem, rearrangeSlotsForRole } from './roles';
-import { emptyRunePage, type RunePage } from './runes';
+import { hasBotBootsSlot, maxLevelForRole, pickItem, questBlockReason, rearrangeSlotsForRole } from './roles';
+import { emptyRunePage, type RunePage, type ShardValues } from './runes';
 import { emptyStackInputs, type StackInputs } from './stacks';
 import { STAT_KEYS, emptyStats } from './stats';
 
@@ -42,6 +42,8 @@ export interface BuildSetup {
   champId: string | null;
   level: number;
   role: Role;
+  /** Role quest completed (default true); without it the role reward is not unlocked, see roles.ts. Irrelevant for role None. */
+  roleQuestCompleted: boolean;
   inJungle: boolean;
   /** Length 7: 6 main slots + the Bot boots slot. */
   slots: (Item | null)[];
@@ -64,6 +66,7 @@ export function emptyBuildSetup(id: string = YOU_ID, level = 11): BuildSetup {
     champId: null,
     level,
     role: 'none',
+    roleQuestCompleted: true,
     inJungle: false,
     slots: Array<Item | null>(MAIN_SLOTS + 1).fill(null),
     elixir: null,
@@ -79,16 +82,17 @@ export function emptyBuildSetup(id: string = YOU_ID, level = 11): BuildSetup {
 
 /** Items that count for the stats: the visible slots (the boots slot only for Bot) plus the elixir. */
 export function setupItems(setup: BuildSetup): Item[] {
-  const visible = setup.role === 'bot' ? setup.slots : setup.slots.slice(0, MAIN_SLOTS);
+  const visible = hasBotBootsSlot(setup.role, setup.roleQuestCompleted) ? setup.slots : setup.slots.slice(0, MAIN_SLOTS);
   return [...visible.filter((s): s is Item => s !== null), ...(setup.elixir ? [setup.elixir] : [])];
 }
 
-export function calculateSetup(setup: BuildSetup, champion: Champion, runeTrees: ReadonlyArray<RuneTree>, midBonusPercent: number | null): BuildResult {
+export function calculateSetup(setup: BuildSetup, champion: Champion, runeTrees: ReadonlyArray<RuneTree>, midBonusPercent: number | null, shardValues?: ShardValues): BuildResult {
   return calculateBuild(
     champion, setup.level, setupItems(setup), setup.runePage,
     { inputs: setup.stackInputs, runeTrees },
-    { role: setup.role, midBonusPercent, inJungle: setup.inJungle },
+    { role: setup.role, midBonusPercent, inJungle: setup.inJungle, questCompleted: setup.roleQuestCompleted },
     setup.itemEffectInputs,
+    shardValues,
   );
 }
 
@@ -118,25 +122,41 @@ export function withAbilityBuffs(result: BuildResult, contribution: StatBlock): 
 // State transitions
 // ---------------------------------------------------------------------------
 
-/** Role change: items the new role cannot use are cleared, the level is clamped to the role's cap. */
+/** Role change: items the new role cannot use are cleared, the level is clamped to the role's cap. A new role starts with the quest completed. */
 export function changeRole(setup: BuildSetup, next: Role): BuildSetup {
   return {
     ...setup,
     role: next,
+    roleQuestCompleted: true,
     level: Math.min(setup.level, maxLevelForRole(next)),
     slots: rearrangeSlotsForRole(setup.slots, setup.role, next, MAIN_SLOTS),
+  };
+}
+
+/**
+ * Ticks / unticks "Quest completed". Unticking clears the reward items and the Bot boots slot and clamps the level
+ * (same rearranging as a role change); ticking again does not bring them back.
+ */
+export function setRoleQuestCompleted(setup: BuildSetup, completed: boolean): BuildSetup {
+  if (completed === setup.roleQuestCompleted) return setup;
+  return {
+    ...setup,
+    roleQuestCompleted: completed,
+    level: Math.min(setup.level, maxLevelForRole(setup.role, completed)),
+    slots: rearrangeSlotsForRole(setup.slots, setup.role, setup.role, MAIN_SLOTS, completed),
   };
 }
 
 /** Picks an item into a slot (or the elixir slot). A role trigger item with role None also switches the role. */
 export function pickSetupItem(setup: BuildSetup, slot: number, item: Item): BuildSetup {
   if (slot === ELIXIR_SLOT) return { ...setup, elixir: item };
-  if (pickBlockReason(item, setup.slots, slot)) return setup;
+  if (pickBlockReason(item, setup.slots, slot) || questBlockReason(item, setup.role, setup.roleQuestCompleted)) return setup;
   const r = pickItem(setup.slots, slot, item, setup.role, MAIN_SLOTS);
   return {
     ...setup,
     slots: r.slots,
     role: r.role,
+    roleQuestCompleted: r.role !== setup.role ? true : setup.roleQuestCompleted,
     level: r.role !== setup.role ? Math.min(setup.level, maxLevelForRole(r.role)) : setup.level,
   };
 }

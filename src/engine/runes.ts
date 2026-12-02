@@ -3,52 +3,172 @@ import { MAX_LEVEL, MIN_LEVEL, clampLevel } from './champion';
 import { emptyStats } from './stats';
 import type { StatColorKind } from './runeText';
 
+/** Adaptive Force gives AD = AP x this ratio (formula constant, also used by Conqueror / Gathering Storm). */
+export const ADAPTIVE_AD_PER_AP = 0.6;
+
+/** Numeric values of the stat shards. Read from Community Dragon perks.json, see parseShardValues. */
+export interface ShardValues {
+  /** Adaptive Force as AP; the AD equivalent is adaptiveAP x ADAPTIVE_AD_PER_AP. */
+  adaptiveAP: number;
+  /** Fraction (0.1 = 10%). */
+  attackSpeed: number;
+  abilityHaste: number;
+  /** Fraction (0.025 = 2.5%). */
+  moveSpeedPercent: number;
+  /** Health Scaling shard: value at level 1 and at level 18. */
+  healthScalingMin: number;
+  healthScalingMax: number;
+  health: number;
+  /** Fraction (0.15 = 15%). */
+  tenacity: number;
+}
+
+/** Used for every field Community Dragon does not deliver (documented exception, see features/runes.md). Patch 16.23. */
+export const FALLBACK_SHARD_VALUES: ShardValues = {
+  adaptiveAP: 9,
+  attackSpeed: 0.1,
+  abilityHaste: 8,
+  moveSpeedPercent: 0.025,
+  healthScalingMin: 10,
+  healthScalingMax: 180,
+  health: 65,
+  tenacity: 0.15,
+};
+
+export type ShardValueKey = keyof ShardValues;
+
+/** Where the numbers come from: the exact patch folder, Community Dragon `latest` (no folder for this patch yet), or constants. */
+export type ShardSource = 'patch' | 'latest' | 'fallback';
+
+/** Shard values plus where they come from and which fields were read from data (false = constant fallback). */
+export interface ShardData {
+  source: ShardSource;
+  values: ShardValues;
+  fromData: Record<ShardValueKey, boolean>;
+}
+
+export const FALLBACK_SHARD_DATA: ShardData = {
+  source: 'fallback',
+  values: FALLBACK_SHARD_VALUES,
+  fromData: {
+    adaptiveAP: false, attackSpeed: false, abilityHaste: false, moveSpeedPercent: false,
+    healthScalingMin: false, healthScalingMax: false, health: false, tenacity: false,
+  },
+};
+
+/** Community Dragon perk ids of the shards. */
+export const SHARD_PERK_IDS = {
+  adaptive: 5008, attackSpeed: 5005, abilityHaste: 5007, moveSpeed: 5010, healthScaling: 5001, health: 5011, tenacity: 5013,
+} as const;
+
+function perkText(perks: ReadonlyArray<unknown>, id: number): string {
+  for (const p of perks) {
+    if (typeof p === 'object' && p !== null && (p as { id?: unknown }).id === id) {
+      const d = (p as { longDesc?: unknown }).longDesc;
+      return typeof d === 'string' ? plainText(d).trim() : '';
+    }
+  }
+  return '';
+}
+
+const NUM = '(\\d+(?:\\.\\d+)?)';
+
+/** First capture group of `re` as a positive number, else null. */
+function positive(text: string, re: RegExp): number | null {
+  const m = re.exec(text);
+  if (!m) return null;
+  const v = parseFloat(m[1]);
+  return Number.isFinite(v) && v > 0 ? v : null;
+}
+
 /**
- * Stat shard values are NOT in Data Dragon, so they are constants (documented exception,
- * see features/runes.md). Wiki values, last shard change V25.22.
+ * Reads the shard numbers from the Community Dragon perks.json array (longDesc, e.g. "+9 Adaptive Force",
+ * "+10-180 Health (based on level)"). Every field is parsed on its own; unreadable ones keep the fallback constant.
  */
-export const ADAPTIVE_AD = 5.4;
-export const ADAPTIVE_AP = 9;
-export const SHARD_ATTACK_SPEED = 0.1;
-export const SHARD_ABILITY_HASTE = 8;
-export const SHARD_MOVE_SPEED_PERCENT = 0.025;
-export const SHARD_HEALTH = 65;
-export const SHARD_TENACITY = 0.15;
-/** Health Scaling shard: 10 at level 1 up to 200 at level 18 (linear = approximation). */
-export const HEALTH_SCALING_MIN = 10;
-export const HEALTH_SCALING_MAX = 200;
+export function parseShardValues(perks: unknown): ShardData {
+  const list: ReadonlyArray<unknown> = Array.isArray(perks) ? perks : [];
+  const values: ShardValues = { ...FALLBACK_SHARD_VALUES };
+  const fromData = { ...FALLBACK_SHARD_DATA.fromData };
+  const set = (key: ShardValueKey, v: number | null, scale = 1) => {
+    if (v === null) return;
+    // Rounded so that percent values do not carry float noise (10 * 0.01).
+    values[key] = Number((v * scale).toFixed(6));
+    fromData[key] = true;
+  };
+  const text = (id: number) => perkText(list, id);
+  set('adaptiveAP', positive(text(SHARD_PERK_IDS.adaptive), new RegExp(`^\\+${NUM}\\s+Adaptive Force`, 'i')));
+  set('attackSpeed', positive(text(SHARD_PERK_IDS.attackSpeed), new RegExp(`^\\+${NUM}\\s*%\\s+Attack Speed`, 'i')), 0.01);
+  set('abilityHaste', positive(text(SHARD_PERK_IDS.abilityHaste), new RegExp(`^\\+${NUM}\\s+Ability Haste`, 'i')));
+  set('moveSpeedPercent', positive(text(SHARD_PERK_IDS.moveSpeed), new RegExp(`^\\+${NUM}\\s*%\\s+Move Speed`, 'i')), 0.01);
+  set('health', positive(text(SHARD_PERK_IDS.health), new RegExp(`^\\+${NUM}\\s+Health`, 'i')));
+  set('tenacity', positive(text(SHARD_PERK_IDS.tenacity), new RegExp(`^\\+${NUM}\\s*%\\s+Tenacity`, 'i')), 0.01);
+  const hs = new RegExp(`^\\+${NUM}\\s*-\\s*${NUM}\\s+Health`, 'i').exec(text(SHARD_PERK_IDS.healthScaling));
+  if (hs) {
+    const lo = parseFloat(hs[1]);
+    const hi = parseFloat(hs[2]);
+    if (lo > 0 && hi >= lo) {
+      set('healthScalingMin', lo);
+      set('healthScalingMax', hi);
+    }
+  }
+  return { source: Object.values(fromData).some(Boolean) ? 'patch' : 'fallback', values, fromData };
+}
+
+/** True when every shard value was read from data. */
+export function allShardValuesFromData(data: ShardData): boolean {
+  return Object.values(data.fromData).every(Boolean);
+}
+
+/** Adaptive AD for an AP value, rounded so that e.g. 9 AP is exactly 5.4 AD. */
+export function adaptiveAdFromAp(ap: number): number {
+  return Number((ap * ADAPTIVE_AD_PER_AP).toFixed(6));
+}
+
+const fmt = (n: number): string => String(Number(n.toFixed(1)));
+const pct = (f: number): string => fmt(f * 100);
 
 export interface StatShard {
   id: string;
   name: string;
-  description: string;
   /** Data Dragon image path (no version), used with runeIconUrl. */
   icon: string;
 }
 
 const STAT_MODS = 'perk-images/StatMods/';
 
-const adaptive: StatShard = { id: 'adaptive', name: 'Adaptive Force', description: '+5.4 Attack Damage or +9 Ability Power (adaptive)', icon: `${STAT_MODS}StatModsAdaptiveForceIcon.png` };
-const healthScaling: StatShard = { id: 'healthScaling', name: 'Health Scaling', description: '+10 to 200 bonus health, based on level (approximate: linear)', icon: `${STAT_MODS}StatModsHealthScalingIcon.png` };
+const adaptive: StatShard = { id: 'adaptive', name: 'Adaptive Force', icon: `${STAT_MODS}StatModsAdaptiveForceIcon.png` };
+const healthScaling: StatShard = { id: 'healthScaling', name: 'Health Scaling', icon: `${STAT_MODS}StatModsHealthScalingIcon.png` };
 
 /** Three rows: offense, flex, defense. */
 export const STAT_SHARDS: StatShard[][] = [
   [
     adaptive,
-    { id: 'attackSpeed', name: 'Attack Speed', description: '+10% Attack Speed', icon: `${STAT_MODS}StatModsAttackSpeedIcon.png` },
-    { id: 'abilityHaste', name: 'Ability Haste', description: '+8 Ability Haste', icon: `${STAT_MODS}StatModsCDRScalingIcon.png` },
+    { id: 'attackSpeed', name: 'Attack Speed', icon: `${STAT_MODS}StatModsAttackSpeedIcon.png` },
+    { id: 'abilityHaste', name: 'Ability Haste', icon: `${STAT_MODS}StatModsCDRScalingIcon.png` },
   ],
   [
     adaptive,
-    { id: 'moveSpeed', name: 'Move Speed', description: '+2.5% Move Speed', icon: `${STAT_MODS}StatModsMovementSpeedIcon.png` },
+    { id: 'moveSpeed', name: 'Move Speed', icon: `${STAT_MODS}StatModsMovementSpeedIcon.png` },
     healthScaling,
   ],
   [
-    { id: 'health', name: 'Health', description: '+65 Health', icon: `${STAT_MODS}StatModsHealthPlusIcon.png` },
-    { id: 'tenacity', name: 'Tenacity and Slow Resist', description: '+15% Tenacity (slow resist is not modelled)', icon: `${STAT_MODS}StatModsTenacityIcon.png` },
+    { id: 'health', name: 'Health', icon: `${STAT_MODS}StatModsHealthPlusIcon.png` },
+    { id: 'tenacity', name: 'Tenacity and Slow Resist', icon: `${STAT_MODS}StatModsTenacityIcon.png` },
     healthScaling,
   ],
 ];
+
+/** Fields of ShardValues a shard id depends on. */
+const SHARD_FIELDS: Record<string, ShardValueKey[]> = {
+  adaptive: ['adaptiveAP'], attackSpeed: ['attackSpeed'], abilityHaste: ['abilityHaste'], moveSpeed: ['moveSpeedPercent'],
+  health: ['health'], tenacity: ['tenacity'], healthScaling: ['healthScalingMin', 'healthScalingMax'],
+};
+
+/** True when every number of the shard was read from data (false = constant fallback; unknown ids false). */
+export function shardFromData(shardId: string, data: ShardData): boolean {
+  const keys = SHARD_FIELDS[shardId];
+  return !!keys && keys.every((k) => data.fromData[k]);
+}
 
 export interface RunePage {
   primaryTreeId: number | null;
@@ -75,9 +195,9 @@ export function emptyRunePage(): RunePage {
 }
 
 /** Health Scaling shard value at a level (linear approximation, level clamped to 1..18). */
-export function healthScalingAt(level: number): number {
+export function healthScalingAt(level: number, values: ShardValues = FALLBACK_SHARD_VALUES): number {
   const n = clampLevel(level);
-  return HEALTH_SCALING_MIN + ((HEALTH_SCALING_MAX - HEALTH_SCALING_MIN) * (n - MIN_LEVEL)) / (MAX_LEVEL - MIN_LEVEL);
+  return values.healthScalingMin + ((values.healthScalingMax - values.healthScalingMin) * (n - MIN_LEVEL)) / (MAX_LEVEL - MIN_LEVEL);
 }
 
 /**
@@ -90,9 +210,6 @@ export function adaptiveType(champion: Champion, itemStats: StatBlock): 'ad' | '
   return champion.tags[0] === 'Mage' ? 'ap' : 'ad';
 }
 
-const fmt = (n: number): string => String(Number(n.toFixed(1)));
-const pct = (f: number): string => fmt(f * 100);
-
 /**
  * Plain-text amount a shard gives right now plus its stat colour kind (null for unknown ids).
  * `adaptive` = resolved type, or null when no champion is chosen (generic text, level ignored).
@@ -101,40 +218,41 @@ export function shardAmountText(
   shardId: string,
   level: number,
   adaptiveKind: 'ad' | 'ap' | null,
+  values: ShardValues = FALLBACK_SHARD_VALUES,
 ): { text: string; kind: StatColorKind } | null {
   switch (shardId) {
     case 'adaptive':
-      if (adaptiveKind === 'ap') return { text: `+${fmt(ADAPTIVE_AP)} AP (adaptive: AP)`, kind: 'ap' };
-      if (adaptiveKind === 'ad') return { text: `+${fmt(ADAPTIVE_AD)} AD (adaptive: AD)`, kind: 'ad' };
-      return { text: `+${fmt(ADAPTIVE_AD)} AD or +${fmt(ADAPTIVE_AP)} AP`, kind: 'adaptive' };
-    case 'attackSpeed': return { text: `+${pct(SHARD_ATTACK_SPEED)}% Attack Speed`, kind: 'as' };
-    case 'abilityHaste': return { text: `+${fmt(SHARD_ABILITY_HASTE)} Ability Haste`, kind: 'haste' };
-    case 'moveSpeed': return { text: `+${pct(SHARD_MOVE_SPEED_PERCENT)}% Move Speed`, kind: 'ms' };
-    case 'health': return { text: `+${fmt(SHARD_HEALTH)} Health`, kind: 'health' };
-    case 'tenacity': return { text: `+${pct(SHARD_TENACITY)}% Tenacity (slow resist not modelled)`, kind: 'status' };
+      if (adaptiveKind === 'ap') return { text: `+${fmt(values.adaptiveAP)} AP (adaptive: AP)`, kind: 'ap' };
+      if (adaptiveKind === 'ad') return { text: `+${fmt(values.adaptiveAP * ADAPTIVE_AD_PER_AP)} AD (adaptive: AD)`, kind: 'ad' };
+      return { text: `+${fmt(values.adaptiveAP * ADAPTIVE_AD_PER_AP)} AD or +${fmt(values.adaptiveAP)} AP`, kind: 'adaptive' };
+    case 'attackSpeed': return { text: `+${pct(values.attackSpeed)}% Attack Speed`, kind: 'as' };
+    case 'abilityHaste': return { text: `+${fmt(values.abilityHaste)} Ability Haste`, kind: 'haste' };
+    case 'moveSpeed': return { text: `+${pct(values.moveSpeedPercent)}% Move Speed`, kind: 'ms' };
+    case 'health': return { text: `+${fmt(values.health)} Health`, kind: 'health' };
+    case 'tenacity': return { text: `+${pct(values.tenacity)}% Tenacity (slow resist not modelled)`, kind: 'status' };
     case 'healthScaling':
-      if (adaptiveKind === null) return { text: `+${HEALTH_SCALING_MIN} – ${HEALTH_SCALING_MAX} Health based on level`, kind: 'health' };
-      if (Math.round(level) > MAX_LEVEL) return { text: `+${fmt(healthScalingAt(level))} Health (level ${MAX_LEVEL} value, capped)`, kind: 'health' };
-      return { text: `+${fmt(healthScalingAt(level))} Health at level ${clampLevel(level)} (linear, approx.)`, kind: 'health' };
+      if (adaptiveKind === null) return { text: `+${fmt(values.healthScalingMin)} – ${fmt(values.healthScalingMax)} Health based on level`, kind: 'health' };
+      if (Math.round(level) > MAX_LEVEL) return { text: `+${fmt(healthScalingAt(level, values))} Health (level ${MAX_LEVEL} value, capped)`, kind: 'health' };
+      return { text: `+${fmt(healthScalingAt(level, values))} Health at level ${clampLevel(level)} (linear, approx.)`, kind: 'health' };
     default: return null;
   }
 }
 
 /** Stats granted by the chosen shards (null / unknown ids are ignored). */
-export function shardStats(shardIds: ReadonlyArray<string | null>, level: number, adaptiveKind: 'ad' | 'ap'): StatBlock {
+export function shardStats(shardIds: ReadonlyArray<string | null>, level: number, adaptiveKind: 'ad' | 'ap', values: ShardValues = FALLBACK_SHARD_VALUES): StatBlock {
   const s = emptyStats();
   for (const id of shardIds) {
     switch (id) {
       case 'adaptive':
-        if (adaptiveKind === 'ap') s.abilityPower += ADAPTIVE_AP;
-        else s.attackDamage += ADAPTIVE_AD;
+        if (adaptiveKind === 'ap') s.abilityPower += values.adaptiveAP;
+        else s.attackDamage += adaptiveAdFromAp(values.adaptiveAP);
         break;
-      case 'attackSpeed': s.bonusAttackSpeed += SHARD_ATTACK_SPEED; break;
-      case 'abilityHaste': s.abilityHaste += SHARD_ABILITY_HASTE; break;
-      case 'moveSpeed': s.moveSpeedPercent += SHARD_MOVE_SPEED_PERCENT; break;
-      case 'health': s.hp += SHARD_HEALTH; break;
-      case 'tenacity': s.tenacity += SHARD_TENACITY; break;
-      case 'healthScaling': s.hp += healthScalingAt(level); break;
+      case 'attackSpeed': s.bonusAttackSpeed += values.attackSpeed; break;
+      case 'abilityHaste': s.abilityHaste += values.abilityHaste; break;
+      case 'moveSpeed': s.moveSpeedPercent += values.moveSpeedPercent; break;
+      case 'health': s.hp += values.health; break;
+      case 'tenacity': s.tenacity += values.tenacity; break;
+      case 'healthScaling': s.hp += healthScalingAt(level, values); break;
       default: break;
     }
   }

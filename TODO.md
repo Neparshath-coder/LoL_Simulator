@@ -5,10 +5,9 @@ rejected (moved to `BADIDEAS.md` with the reason).
 
 ## Later
 
-- [ ] Role quest progress (quest not yet completed) instead of "role = reward unlocked"
-- [ ] Include the role in shareable build URLs
+- [ ] Include the role and its "Quest completed" flag in shareable build URLs
 - [ ] Lane positions (Top/Jungle/…) in the champion picker; Data Dragon only has classes (Fighter, Mage, …), so this needs another source
-- [ ] Exact Health Scaling shard / level-scaled rune values at levels 19–20 (currently the level-18 value)
+- [ ] Exact Health Scaling shard / level-scaled rune values per level and at levels 19–20 (currently linear 1–18, level-18 value at 19–20; the game data only has min/max, the curve is in a compiled script)
 
 - [ ] Better item selection in the build calculator: copy / paste items (single slots or a whole build) between slots and between your setup and the enemy setups
 - [ ] Focus trap in the modals (item shop, champion picker): Tab can currently leave the dialog
@@ -26,12 +25,10 @@ rejected (moved to `BADIDEAS.md` with the reason).
 - [ ] Exact per-level tables for level-scaled item shields (currently linear 1–18, approx.)
 - [ ] Revitalize's extra 10 % heal/shield below 40 % health for Lifeline shields
 - [ ] Include item passive sliders and situational toggles in shareable build URLs
-- [ ] Numeric effects of simple stat runes (e.g. Absolute Focus AP, Conditioning resists)
-- [ ] Deaths input for stacks (Glory lost on death, Hubris buff removed)
 - [ ] Level-scaled attack range from champion passives (Tristana Draw a Bead grows with level, Kayle Divine Ascent range increase at level 6+); Data Dragon's `attackrange` is only the level-1 value, so the passive numbers need to be parsed or documented as constants
-- [ ] More stacking champion passives: Sion Soul Furnace (verify values), Veigar spell-hit stacks, Bel'Veth monster stacks; exact Rengar/Bel'Veth scaling tables
+- [ ] Exact Rengar trophy bonus AD table (wiki and Community Dragon only give 1 % – 36 %; currently (n+1)² %)
+- [ ] Read Bel'Veth / Sion passive values at runtime from the lazily loaded Community Dragon champion bin instead of constants in `stacks.ts`
 - [ ] Include kills/assists and rune stacks in shareable build URLs
-- [ ] Read stat shard values from Community Dragon `perks.json` instead of constants (needs description parsing)
 - [ ] Include the rune page in shareable build URLs
 - [ ] Effective HP against an enemy's damage mix (weight physical / magic / true by their AA + ability DPS split)
 - [ ] Include enemy setups in shareable build URLs

@@ -3,6 +3,9 @@ import type { ChampionAbilities } from '../types';
 import { buildChampionAbilities } from '../engine/abilityParser';
 import { readAbilityCache, writeAbilityCache } from './abilityCache';
 import { useGameData } from './useGameData';
+import { patchFolderOf } from './patch';
+
+export { patchFolderOf };
 
 const DD = 'https://ddragon.leagueoflegends.com';
 const CD = 'https://raw.communitydragon.org';
@@ -18,11 +21,6 @@ export function cdragonName(championId: string): string {
   return (CDRAGON_ID_OVERRIDES[championId] ?? championId).toLowerCase();
 }
 
-/** `16.23.1` -> `16.23`. */
-export function patchFolderOf(version: string): string {
-  const [major, minor] = version.split('.');
-  return minor === undefined ? version : `${major}.${minor}`;
-}
 
 export const ddChampionDetailUrl = (version: string, championId: string): string =>
   `${DD}/cdn/${version}/data/en_US/champion/${championId}.json`;

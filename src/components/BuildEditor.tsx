@@ -14,15 +14,15 @@ import { useGameData } from '../data/useGameData';
 import type { AbilityContext } from '../engine/abilities';
 import { toTargetInputs } from '../engine/abilityView';
 import {
-  BOOTS_SLOT, ELIXIR_SLOT, MAIN_SLOTS, changeRole, clearSetupSlot, pickSetupChampion, pickSetupItem, setupItems, toggleSetupBuff,
+  BOOTS_SLOT, ELIXIR_SLOT, MAIN_SLOTS, changeRole, clearSetupSlot, setRoleQuestCompleted, pickSetupChampion, pickSetupItem, setupItems, toggleSetupBuff,
   type AbilityTargetState, type BuildSetup,
 } from '../engine/buildSetup';
 import { isConsumable, isElixir } from '../engine/itemFilters';
 import { differs, itemEffectSliders } from '../engine/itemEffects';
 import { pickBlockReason } from '../engine/itemRules';
-import { canPickItem, maxLevelForRole } from '../engine/roles';
+import { canPickItem, hasBotBootsSlot, maxLevelForRole, questBlockReason } from '../engine/roles';
 import { adaptiveType, findRune } from '../engine/runes';
-import { stackableRunes } from '../engine/stacks';
+import { buildInputsNeeded, conditionInputsNeeded, stackableRunes } from '../engine/stacks';
 import { STAT_KEYS } from '../engine/stats';
 import type { Item } from '../types';
 
@@ -51,19 +51,20 @@ interface Props {
 
 /** Editor of one build setup (yours or an enemy's): champion, level, role, items, runes, stacks, item effects, stats, derived metrics, abilities. */
 export function BuildEditor({ setup, onChange, computed, target, targetOptions, onTargetSourceChange, statsOpen, onStatsOpenChange }: Props) {
-  const { champions, items, runeTrees, roleQuests, version } = useGameData();
+  const { champions, items, runeTrees, roleQuests, version, shardData } = useGameData();
   const [champPickerOpen, setChampPickerOpen] = useState(false);
   const [pickerFor, setPickerFor] = useState<number | null>(null);
   const { champion, result, abilitiesState, withBuffs } = computed;
-  const { level, slots, elixir, role, inJungle, runePage, stackInputs, itemEffectInputs } = setup;
+  const { level, slots, elixir, role, roleQuestCompleted, inJungle, runePage, stackInputs, itemEffectInputs } = setup;
 
-  const chosen = useMemo(() => setupItems(setup), [slots, elixir, role]);
+  const chosen = useMemo(() => setupItems(setup), [slots, elixir, role, roleQuestCompleted]);
   const roleItems = useMemo(() => items.filter((i) => canPickItem(i, role)), [items, role]);
   const usableItems = useMemo(() => roleItems.filter((i) => !isConsumable(i)), [roleItems]);
   const elixirItems = useMemo(() => roleItems.filter(isElixir), [roleItems]);
   const bootItems = useMemo(() => usableItems.filter(isBoots), [usableItems]);
   const mainItemsBot = useMemo(() => usableItems.filter((i) => !isBoots(i)), [usableItems]);
-  const maxLevel = maxLevelForRole(role);
+  const maxLevel = maxLevelForRole(role, roleQuestCompleted);
+  const botSlot = hasBotBootsSlot(role, roleQuestCompleted);
 
   const abilityCtx = useMemo<AbilityContext | null>(
     () => (result ? { base: result.base, total: result.total, level: result.level, attackSpeed: result.attackSpeed, target: toTargetInputs(target), stacks: target.stacks } : null),
@@ -76,6 +77,8 @@ export function BuildEditor({ setup, onChange, computed, target, targetOptions, 
   const showSituational = result ? STAT_KEYS.some((k) => differs(result.situational[k], 0)) : false;
   const effectSliders = useMemo(() => (champion ? itemEffectSliders(chosen, champion) : []), [champion, chosen]);
   const sliders = useMemo(() => stackableRunes(runePage, runeTrees), [runePage, runeTrees]);
+  const needs = useMemo(() => buildInputsNeeded(champion, chosen), [champion, chosen]);
+  const conditions = useMemo(() => conditionInputsNeeded(runePage, runeTrees), [runePage, runeTrees]);
   const keystone = findRune(runeTrees, runePage.keystoneId);
 
   const amps: [string, number][] = result
@@ -111,10 +114,10 @@ export function BuildEditor({ setup, onChange, computed, target, targetOptions, 
           />
         )}
 
-        <RolePicker role={role} onRoleChange={(r) => onChange((s) => changeRole(s, r))} inJungle={inJungle} onInJungleChange={(v) => onChange((s) => ({ ...s, inJungle: v }))} quests={roleQuests} />
+        <RolePicker role={role} onRoleChange={(r) => onChange((s) => changeRole(s, r))} inJungle={inJungle} onInJungleChange={(v) => onChange((s) => ({ ...s, inJungle: v }))} questCompleted={roleQuestCompleted} onQuestCompletedChange={(v) => onChange((s) => setRoleQuestCompleted(s, v))} quests={roleQuests} />
 
         <div className="slots">
-          {(role === 'bot' ? slots : slots.slice(0, SLOTS)).map((item, i) => (
+          {(botSlot ? slots : slots.slice(0, SLOTS)).map((item, i) => (
             <div key={i} className="slot">
               <button className="slot-btn" onClick={() => setPickerFor(i)} title={item ? item.name : 'Choose item'}>
                 {item ? <img src={itemImageUrl(version!, item.image)} alt={item.name} width={48} height={48} /> : <span>+</span>}
@@ -133,9 +136,9 @@ export function BuildEditor({ setup, onChange, computed, target, targetOptions, 
         </div>
         {pickerFor !== null && (
           <ItemPicker
-            items={pickerFor === ELIXIR_SLOT ? elixirItems : pickerFor === BOOTS_SLOT ? bootItems : role === 'bot' ? mainItemsBot : usableItems}
+            items={pickerFor === ELIXIR_SLOT ? elixirItems : pickerFor === BOOTS_SLOT ? bootItems : botSlot ? mainItemsBot : usableItems}
             version={version!}
-            blockReason={pickerFor === ELIXIR_SLOT ? undefined : (item) => pickBlockReason(item, slots, pickerFor)}
+            blockReason={pickerFor === ELIXIR_SLOT ? undefined : (item) => pickBlockReason(item, slots, pickerFor) ?? questBlockReason(item, role, roleQuestCompleted)}
             onClose={() => setPickerFor(null)}
             onPick={(item) => { const slot = pickerFor; onChange((s) => pickSetupItem(s, slot, item)); setPickerFor(null); }}
           />
@@ -145,10 +148,15 @@ export function BuildEditor({ setup, onChange, computed, target, targetOptions, 
           runeTrees={runeTrees}
           page={runePage}
           onChange={(p) => onChange((s) => ({ ...s, runePage: p }))}
-          context={champion && result ? { championName: champion.name, level: result.level, total: result.total, base: result.base, adaptive: adaptiveType(champion, result.items) } : null}
+          context={champion && result ? { championName: champion.name, level: result.level, total: result.total, base: result.base, adaptive: adaptiveType(champion, result.items), shardData } : null}
         />
 
-        <StacksPanel inputs={stackInputs} onChange={(v) => onChange((s) => ({ ...s, stackInputs: v }))} sliders={sliders} effects={result?.stackEffects ?? []} />
+        <StacksPanel inputs={stackInputs} onChange={(v) => onChange((s) => ({ ...s, stackInputs: v }))} sliders={sliders} effects={result?.stackEffects ?? []} conditions={conditions} needs={needs} />
+        {result && result.runeNotes.length > 0 && (
+          <ul className="muted small rune-notes">
+            {result.runeNotes.map((n) => <li key={n.name}><strong>{n.name}</strong>: {n.summary}</li>)}
+          </ul>
+        )}
 
         <ItemEffectsPanel inputs={itemEffectInputs} onChange={(v) => onChange((s) => ({ ...s, itemEffectInputs: v }))} sliders={effectSliders} lines={result?.itemEffects ?? []} />
 

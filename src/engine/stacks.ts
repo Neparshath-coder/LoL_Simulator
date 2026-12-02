@@ -1,7 +1,10 @@
 import type { Champion, Item, Rune, RuneTree, StatBlock } from '../types';
 import { MAX_LEVEL, MIN_LEVEL, clampLevel } from './champion';
-import { ADAPTIVE_AD, ADAPTIVE_AP, findRune, plainText, type RunePage } from './runes';
+import { ADAPTIVE_AD_PER_AP, adaptiveAdFromAp, findRune, plainText, type RunePage } from './runes';
 import { emptyStats } from './stats';
+import {
+  adaptiveByLevel, parseAbsoluteFocus, parseBiscuitDelivery, parseConditioning, parseManaflowBand, parseOvergrowth, parseUnflinching, parseWaterwalking,
+} from './runeEffects';
 
 /**
  * Stacks: stacking runes and kill-based stacks (runes, items, champion passives).
@@ -17,22 +20,50 @@ export interface StackInputs {
   minutes: number;
   /** Rune id -> current stacks (own slider per rune). */
   runeStacks: Record<number, number>;
+  /** Absolute Focus: standing above its health threshold (default true). */
+  aboveHealthThreshold: boolean;
+  /** Waterwalking: standing in the river. */
+  inRiver: boolean;
+  /** Unflinching: crowd controlled. */
+  crowdControlled: boolean;
+  /** Overgrowth: monsters and minions absorbed (integer, 0..MAX_ABSORBED). */
+  minionsAbsorbed: number;
+  /** Champion deaths, integer 0..MAX_KDA_COUNT (Glory loss). */
+  deaths: number;
+  /** Hubris: the 90 s buff is active (a takedown in the last 90 s). Default true. */
+  hubrisBuffActive: boolean;
+  /** Veigar: enemy champions hit by abilities (integer, 0..MAX_ABSORBED). */
+  veigarSpellHits: number;
+  /** Bel'Veth: epic monsters killed (integer, 0..MAX_KDA_COUNT). */
+  epicMonsters: number;
+  /** Bel'Veth, Sion: large monsters / large minions killed (integer, 0..MAX_ABSORBED). */
+  largeUnits: number;
+  /** Sion: other minions / monsters killed (integer, 0..MAX_OTHER_UNITS). */
+  otherUnitsKilled: number;
 }
 
 export function emptyStackInputs(): StackInputs {
-  return { kills: 0, assists: 0, outOfCombat: false, minutes: 0, runeStacks: {} };
+  return { kills: 0, assists: 0, outOfCombat: false, minutes: 0, runeStacks: {}, aboveHealthThreshold: true, inRiver: false, crowdControlled: false, minionsAbsorbed: 0,
+    deaths: 0, hubrisBuffActive: true, veigarSpellHits: 0, epicMonsters: 0, largeUnits: 0, otherUnitsKilled: 0 };
 }
 
 /** Kills and assists are capped so uncapped effects cannot reach Infinity. */
 export const MAX_KDA_COUNT = 999;
 export const MAX_GAME_MINUTES = 90;
+export const MAX_ABSORBED = 9999;
+export const MAX_OTHER_UNITS = 99999;
 const count = (n: number, max = Number.MAX_SAFE_INTEGER): number => (Number.isFinite(n) && n > 0 ? Math.min(max, Math.floor(n)) : 0);
 
 /** Negative / NaN -> 0, fractions floored. Rune stacks are only floored here (each effect applies its own max). */
 export function sanitizeStackInputs(inputs: StackInputs): StackInputs {
   const runeStacks: Record<number, number> = {};
   for (const [id, v] of Object.entries(inputs.runeStacks)) runeStacks[Number(id)] = count(v);
-  return { kills: count(inputs.kills, MAX_KDA_COUNT), assists: count(inputs.assists, MAX_KDA_COUNT), outOfCombat: !!inputs.outOfCombat, minutes: count(inputs.minutes, MAX_GAME_MINUTES), runeStacks };
+  return { kills: count(inputs.kills, MAX_KDA_COUNT), assists: count(inputs.assists, MAX_KDA_COUNT), outOfCombat: !!inputs.outOfCombat, minutes: count(inputs.minutes, MAX_GAME_MINUTES), runeStacks,
+    aboveHealthThreshold: inputs.aboveHealthThreshold !== false, inRiver: !!inputs.inRiver, crowdControlled: !!inputs.crowdControlled,
+    minionsAbsorbed: count(inputs.minionsAbsorbed, MAX_ABSORBED),
+    deaths: count(inputs.deaths, MAX_KDA_COUNT), hubrisBuffActive: inputs.hubrisBuffActive !== false,
+    veigarSpellHits: count(inputs.veigarSpellHits, MAX_ABSORBED), epicMonsters: count(inputs.epicMonsters, MAX_KDA_COUNT),
+    largeUnits: count(inputs.largeUnits, MAX_ABSORBED), otherUnitsKilled: count(inputs.otherUnitsKilled, MAX_OTHER_UNITS) };
 }
 
 export function takedowns(inputs: StackInputs): number {
@@ -51,11 +82,27 @@ export function uniqueTakedowns(inputs: StackInputs): number {
 
 /** Glory gained per kill / assist (wiki). */
 export const DARK_SEAL_GLORY = { kill: 2, assist: 1 };
+/**
+ * Bel'Veth attack speed per stack (fraction) at a level, from the constants above (2% at level 18).
+ * Levels above 18 use the level 18 value (project convention for levels 19-20).
+ */
+export function belvethAttackSpeedPerStack(level: number): number {
+  const c = CHAMPION_STACK_EFFECTS.Belveth;
+  const l = Math.min(Math.max(Math.floor(level), MIN_LEVEL), MAX_LEVEL); // capped at 18
+  let v = c.attackSpeedPerStackLevel1;
+  for (let lv = 2; lv <= l; lv++) {
+    let gain = 0;
+    for (const b of c.attackSpeedGainPerLevel) if (lv >= b.fromLevel) gain = b.gain;
+    v += gain;
+  }
+  return Math.round(v * 1e6) / 1e6;
+}
+
 export const MEJAI_GLORY = { kill: 4, assist: 2 };
 /** Hubris (Data Dragon text has empty number placeholders): base AD and AD per stack. */
 export const HUBRIS = { melee: { base: 15, perStack: 3 }, ranged: { base: 10, perStack: 2 } };
-/** Adaptive AD per AP, same ratio as the shards (5.4 / 9). */
-export const ADAPTIVE_AD_PER_AP = ADAPTIVE_AD / ADAPTIVE_AP;
+/** Adaptive AD per AP: the shared ratio constant of the shards (defined in runes.ts). */
+export { ADAPTIVE_AD_PER_AP };
 /** Champions with base attack range at or below this count as melee (approximation). */
 export const MELEE_MAX_RANGE = 250;
 
@@ -64,13 +111,23 @@ export const ITEM_ID = { darkSeal: '1082', mejai: '3041', greaves: '3008', immor
 /**
  * Kill-based champion passives. Data Dragon has no numbers for champion passives, so these
  * come from the League wiki (November 2026, live patch 16.23). Update on patch changes.
- * Approximations: Rengar's trophy steps ((n+1)% squared; the wiki only gives "1% - 36%"),
- * Bel'Veth's linear 0.1% -> 2% attack speed per stack by level, Swain's fragments per takedown.
+ * Approximations: Rengar's trophy steps ((n+1)% squared; the wiki only gives "1% - 36%", the Community Dragon
+ * bin has no per-trophy table), Swain's fragments per takedown.
+ * Verified against the Community Dragon 16.23 champion bins: Bel'Veth (BelvethPassive: ASPerStackLevel1Value 0.1,
+ * ASPerStackInitialBonusPerLevel 0.05, +0.10 per level from level 6, +0.15 per level from level 11 = 2% at level 18) and
+ * Sion (SionW data values HPPerKill 4, HPPerChampKill 15, HPPerLargeKill 15).
  */
 export const CHAMPION_STACK_EFFECTS = {
   Rengar: { maxTrophies: 5 },
   Veigar: { apPerStack: 1, stacksPerTakedown: 5 },
-  Belveth: { stacksPerTakedown: 2, attackSpeedPerStackMin: 0.001, attackSpeedPerStackMax: 0.02 },
+  /** Stacks per takedown / epic monster / large unit. Attack speed per stack (fraction): level 1 value, then gain per level from the given level on. */
+  Belveth: {
+    stacksPerTakedown: 2, stacksPerEpic: 2, stacksPerLarge: 1,
+    attackSpeedPerStackLevel1: 0.001,
+    attackSpeedGainPerLevel: [{ fromLevel: 2, gain: 0.0005 }, { fromLevel: 6, gain: 0.001 }, { fromLevel: 11, gain: 0.0015 }],
+  },
+  /** Max health per champion takedown or large unit, and per other minion / monster. */
+  Sion: { healthPerTakedownOrLarge: 15, healthPerOther: 4 },
   Swain: { healthPerFragment: 15, fragmentsPerTakedown: 1 },
 } as const;
 
@@ -155,19 +212,21 @@ export function parseGatheringStorm(html: string): GatheringStormRow[] | null {
   return rows.sort((a, b) => a.minutes - b.minutes);
 }
 
-export interface GloryData { apPerGlory: number; maxGlory: number; moveSpeedPercent: number; moveSpeedAtGlory: number }
+export interface GloryData { apPerGlory: number; maxGlory: number; moveSpeedPercent: number; moveSpeedAtGlory: number; /** Glory lost per death (0 when the text has none). */ lossPerDeath: number }
 /** Dark Seal and Mejai's. Move speed part is optional (0 when absent). */
 export function parseGlory(html: string): GloryData | null {
   const t = text(html);
   const ap = /Gain\s+([\d.]+)\s+Ability Power per Glory/i.exec(t);
   const max = /Glory,?\s+up to\s+(\d+)/i.exec(t);
   if (!ap || !max) return null;
+  const loss = /(\d+)\s+Glory is lost on death/i.exec(t);
   const ms = /([\d.]+)%\s+Move Speed at\s+(\d+)\s+or higher Glory/i.exec(t);
   return {
     apPerGlory: num(ap[1]),
     maxGlory: num(max[1]),
     moveSpeedPercent: ms ? frac(ms[1]) : 0,
     moveSpeedAtGlory: ms ? num(ms[2]) : 0,
+    lossPerDeath: loss ? num(loss[1]) : 0,
   };
 }
 
@@ -191,6 +250,8 @@ export interface StackEffectLine {
   modelled: boolean;
   /** True when the value rests on an approximation (shown as "(approx.)"). */
   approx: boolean;
+  /** On/off effect (condition input): the panel shows active / inactive instead of a stack count. */
+  toggle?: boolean;
 }
 
 export interface StackResult {
@@ -198,6 +259,10 @@ export interface StackResult {
   effects: StackEffectLine[];
   /** Fraction of bonus AD to add (Rengar). Applied by calculateBuild. */
   bonusAdPercent: number;
+  /** Fractions of the TOTAL armor, magic resist and max health to add last (Conditioning, Overgrowth). Applied by calculateBuild. */
+  armorPercent: number;
+  magicResistPercent: number;
+  healthPercent: number;
 }
 
 /** Max stacks of a slider rune, or null if the key has no slider or the text cannot be read. */
@@ -208,6 +273,7 @@ function sliderMax(rune: Rune): number | null {
     case 'LegendAlacrity': return parseLegendAlacrity(rune.longDesc)?.maxStacks ?? null;
     case 'LegendBloodline': return parseLegendBloodline(rune.longDesc)?.maxStacks ?? null;
     case 'LegendHaste': return parseLegendHaste(rune.longDesc)?.maxStacks ?? null;
+    case 'ManaflowBand': return parseManaflowBand(rune.longDesc)?.maxStacks ?? null;
     default: return null;
   }
 }
@@ -232,10 +298,41 @@ export function stackableRunes(page: RunePage, trees: ReadonlyArray<RuneTree>): 
   return out;
 }
 
+/** Which condition inputs the chosen runes use (the panel shows only those). */
+export interface ConditionInputsNeeded {
+  /** Absolute Focus health threshold in percent, null when unreadable or the rune is not chosen. */
+  healthThresholdPercent: number | null;
+  aboveHealthThreshold: boolean; inRiver: boolean; crowdControlled: boolean; minionsAbsorbed: boolean }
+export function conditionInputsNeeded(page: RunePage, trees: ReadonlyArray<RuneTree>): ConditionInputsNeeded {
+  const runes = chosenRunes(page, trees);
+  const keys = new Set(runes.map((r) => r.key));
+  const focus = runes.find((r) => r.key === 'AbsoluteFocus');
+  return {
+    healthThresholdPercent: focus ? parseAbsoluteFocus(focus.longDesc)?.healthThresholdPercent ?? null : null,
+    aboveHealthThreshold: keys.has('AbsoluteFocus'),
+    inRiver: keys.has('Waterwalking'),
+    crowdControlled: keys.has('Unflinching'),
+    minionsAbsorbed: keys.has('Overgrowth'),
+  };
+}
+
+/** Which build-dependent inputs the panel shows: Hubris in the build, or the selected champion's own inputs. */
+export interface BuildInputsNeeded { hubris: boolean; veigar: boolean; belveth: boolean; sion: boolean; largeUnits: boolean }
+export function buildInputsNeeded(champion: Champion | undefined, items: ReadonlyArray<Item>): BuildInputsNeeded {
+  const belveth = champion?.id === 'Belveth';
+  const sion = champion?.id === 'Sion';
+  return {
+    hubris: items.some((i) => i.id === ITEM_ID.hubris),
+    veigar: champion?.id === 'Veigar',
+    belveth,
+    sion,
+    largeUnits: belveth || sion,
+  };
+}
+
 const clampInt = (v: number, max: number): number => Math.max(0, Math.min(max, Math.floor(v)));
 const f1 = (n: number): string => (Math.round(n * 10) / 10).toString();
 const pct = (fraction: number): string => `${Math.round(fraction * 1e4) / 100}%`;
-const levelFraction = (level: number): number => (clampLevel(level) - MIN_LEVEL) / (MAX_LEVEL - MIN_LEVEL);
 
 export function stackStats(
   champion: Champion,
@@ -247,7 +344,6 @@ export function stackStats(
   adaptive: 'ad' | 'ap',
 ): StackResult {
   const inp = sanitizeStackInputs(inputs);
-  const lvlFrac = levelFraction(level);
   const stats = emptyStats();
   const effects: StackEffectLine[] = [];
   const kills = inp.kills;
@@ -256,6 +352,10 @@ export function stackStats(
   const utd = Math.min(5, td);
   const melee = champion.stats.base.attackRange <= MELEE_MAX_RANGE;
   let bonusAdPercent = 0;
+  let armorPercent = 0;
+  let magicResistPercent = 0;
+  let healthPercent = 0;
+  const lvl = Math.min(Math.max(level, MIN_LEVEL), MAX_LEVEL);
 
   const notModelled = (source: StackEffectLine['source'], name: string): void => {
     effects.push({ source, name, stacks: 0, maxStacks: null, summary: 'not modelled (text could not be read)', modelled: false, approx: false });
@@ -364,6 +464,93 @@ export function stackStats(
         effects.push({ source: 'rune', name, stacks: k, maxStacks: null, summary: `${summary} (${k * 10} min)`, modelled: true, approx });
         break;
       }
+      case 'AbsoluteFocus': {
+        const d = parseAbsoluteFocus(rune.longDesc);
+        if (!d) { notModelled('rune', name); break; }
+        const active = inp.aboveHealthThreshold;
+        const ad = adaptiveByLevel(d.adLevel1, d.adMax, lvl);
+        const ap = adaptiveByLevel(d.apLevel1, d.apMax, lvl);
+        let summary: string;
+        if (!active) summary = '+0 (below the health threshold)';
+        else if (adaptive === 'ap') { stats.abilityPower += ap; summary = `+${f1(ap)} AP at level ${lvl} (adaptive)`; }
+        else { stats.attackDamage += ad; summary = `+${f1(ad)} AD at level ${lvl} (adaptive)`; }
+        effects.push({ source: 'rune', name, stacks: active ? 1 : 0, maxStacks: null, toggle: true, summary, modelled: true, approx: true });
+        break;
+      }
+      case 'Conditioning': {
+        const d = parseConditioning(rune.longDesc);
+        if (!d) { notModelled('rune', name); break; }
+        const active = inp.minutes >= d.minutes;
+        if (active) {
+          stats.armor += d.armor;
+          stats.magicResist += d.magicResist;
+          armorPercent += d.percent;
+          magicResistPercent += d.percent;
+        }
+        effects.push({
+          source: 'rune', name, stacks: active ? 1 : 0, maxStacks: null, toggle: true,
+          summary: active ? `+${f1(d.armor)} armor, +${f1(d.magicResist)} magic resist, +${pct(d.percent)} total armor and magic resist` : `+0 (active from ${d.minutes} min)`,
+          modelled: true, approx: false,
+        });
+        break;
+      }
+      case 'Waterwalking': {
+        const d = parseWaterwalking(rune.longDesc);
+        if (!d) { notModelled('rune', name); break; }
+        const active = inp.inRiver;
+        const ap = adaptiveByLevel(d.apMin, d.apMax, lvl);
+        let summary: string;
+        if (!active) summary = '+0 (only in the river)';
+        else {
+          stats.moveSpeed += d.moveSpeed;
+          if (adaptive === 'ap') { stats.abilityPower += ap; summary = `+${f1(d.moveSpeed)} move speed, +${f1(ap)} AP at level ${lvl} (adaptive)`; }
+          else { const ad = adaptiveAdFromAp(ap); stats.attackDamage += ad; summary = `+${f1(d.moveSpeed)} move speed, +${f1(ad)} AD at level ${lvl} (adaptive)`; }
+        }
+        effects.push({ source: 'rune', name, stacks: active ? 1 : 0, maxStacks: null, toggle: true, summary, modelled: true, approx: true });
+        break;
+      }
+      case 'Unflinching': {
+        const d = parseUnflinching(rune.longDesc);
+        if (!d) { notModelled('rune', name); break; }
+        const active = inp.crowdControlled;
+        if (active) { stats.armor += d.resist; stats.magicResist += d.resist; }
+        effects.push({
+          source: 'rune', name, stacks: active ? 1 : 0, maxStacks: null, toggle: true,
+          summary: active ? `+${f1(d.resist)} armor and magic resist (crowd controlled)` : '+0 (only when crowd controlled)',
+          modelled: true, approx: false,
+        });
+        break;
+      }
+      case 'Overgrowth': {
+        const d = parseOvergrowth(rune.longDesc);
+        if (!d) { notModelled('rune', name); break; }
+        const absorbed = inp.minionsAbsorbed;
+        const hp = d.healthPerStep * Math.floor(absorbed / d.step);
+        stats.hp += hp;
+        let summary = `+${f1(hp)} health`;
+        if (absorbed >= d.threshold) { healthPercent += d.healthPercent; summary += `, +${pct(d.healthPercent)} max health`; }
+        effects.push({ source: 'rune', name, stacks: absorbed, maxStacks: null, summary, modelled: true, approx: false });
+        break;
+      }
+      case 'ManaflowBand': {
+        const d = parseManaflowBand(rune.longDesc);
+        if (!d) { notModelled('rune', name); break; }
+        const k = sliderStacks(d.maxStacks);
+        stats.mana += d.manaPerStack * k;
+        effects.push({ source: 'rune', name, stacks: k, maxStacks: d.maxStacks, summary: `+${f1(d.manaPerStack * k)} max mana`, modelled: true, approx: false });
+        break;
+      }
+      case 'BiscuitDelivery': {
+        const d = parseBiscuitDelivery(rune.longDesc);
+        if (!d) { notModelled('rune', name); break; }
+        const biscuits = Math.floor(Math.min(inp.minutes, d.untilMinutes) / d.intervalMinutes);
+        stats.hp += d.health * biscuits;
+        effects.push({
+          source: 'rune', name, stacks: biscuits, maxStacks: Math.floor(d.untilMinutes / d.intervalMinutes),
+          summary: `+${f1(d.health * biscuits)} max health (assumes every biscuit is consumed)`, modelled: true, approx: true,
+        });
+        break;
+      }
       default: break;
     }
   }
@@ -377,15 +564,19 @@ export function stackStats(
   const gloryItem = (item: Item, perKill: { kill: number; assist: number }) => {
     const d = parseGlory(item.description);
     if (!d) { notModelled('item', item.name); return; }
-    const glory = Math.min(d.maxGlory, perKill.kill * kills + perKill.assist * assists);
+    const gained = Math.min(d.maxGlory, perKill.kill * kills + perKill.assist * assists);
+    // Order of events is unknown: assume every death comes after the takedowns.
+    const glory = Math.max(0, gained - d.lossPerDeath * inp.deaths);
+    const lossApplies = inp.deaths > 0 && d.lossPerDeath > 0;
     const ap = d.apPerGlory * glory;
     stats.abilityPower += ap;
-    let summary = `+${f1(ap)} AP (${glory} Glory)`;
+    let summary = `+${f1(ap)} AP (${glory} Glory${lossApplies ? `, ${gained} gained - ${d.lossPerDeath} per death` : ''})`;
+    if (lossApplies) summary += ' (assumes deaths after the takedowns)';
     if (d.moveSpeedPercent > 0 && glory >= d.moveSpeedAtGlory) {
       stats.moveSpeedPercent += d.moveSpeedPercent;
       summary += `, +${pct(d.moveSpeedPercent)} move speed`;
     }
-    effects.push({ source: 'item', name: item.name, stacks: glory, maxStacks: d.maxGlory, summary, modelled: true, approx: false });
+    effects.push({ source: 'item', name: item.name, stacks: glory, maxStacks: d.maxGlory, summary, modelled: true, approx: lossApplies });
   };
   if (mejai) gloryItem(mejai, MEJAI_GLORY);
   if (darkSeal) gloryItem(darkSeal, DARK_SEAL_GLORY);
@@ -403,9 +594,13 @@ export function stackStats(
   const hubris = byId.get(ITEM_ID.hubris);
   if (hubris) {
     const c = melee ? HUBRIS.melee : HUBRIS.ranged;
-    const ad = td >= 1 ? c.base + c.perStack * td : 0;
+    const ad = td >= 1 && inp.hubrisBuffActive ? c.base + c.perStack * td : 0;
     stats.attackDamage += ad;
-    effects.push({ source: 'item', name: hubris.name, stacks: td, maxStacks: null, summary: `+${f1(ad)} AD (assumes the 90 s buff is active)`, modelled: true, approx: true });
+    effects.push({
+      source: 'item', name: hubris.name, stacks: td, maxStacks: null,
+      summary: inp.hubrisBuffActive ? `+${f1(ad)} AD (90 s buff active)` : '+0 AD (90 s buff inactive, the permanent stacks are kept)',
+      modelled: true, approx: true,
+    });
   }
 
   // --- champion passives ---
@@ -417,17 +612,24 @@ export function stackStats(
     }
     case 'Veigar': {
       const c = CHAMPION_STACK_EFFECTS.Veigar;
-      const n = c.stacksPerTakedown * td;
+      const n = inp.veigarSpellHits + c.stacksPerTakedown * td;
       stats.abilityPower += c.apPerStack * n;
       effects.push({ source: 'champion', name: 'Veigar (Phenomenal Evil Power)', stacks: n, maxStacks: null, summary: `+${f1(c.apPerStack * n)} AP`, modelled: true, approx: false });
       break;
     }
     case 'Belveth': {
       const c = CHAMPION_STACK_EFFECTS.Belveth;
-      const n = c.stacksPerTakedown * td;
-      const per = c.attackSpeedPerStackMin + (c.attackSpeedPerStackMax - c.attackSpeedPerStackMin) * lvlFrac;
+      const n = c.stacksPerTakedown * td + c.stacksPerEpic * inp.epicMonsters + c.stacksPerLarge * inp.largeUnits;
+      const per = belvethAttackSpeedPerStack(level);
       stats.bonusAttackSpeed += per * n;
-      effects.push({ source: 'champion', name: "Bel'Veth (Death in Lavender)", stacks: n, maxStacks: null, summary: `+${pct(per * n)} attack speed (${pct(per)} per stack)`, modelled: true, approx: true });
+      effects.push({ source: 'champion', name: "Bel'Veth (Death in Lavender)", stacks: n, maxStacks: null, summary: `+${pct(per * n)} attack speed (${pct(per)} per stack)`, modelled: true, approx: false });
+      break;
+    }
+    case 'Sion': {
+      const c = CHAMPION_STACK_EFFECTS.Sion;
+      const hp = c.healthPerTakedownOrLarge * (td + inp.largeUnits) + c.healthPerOther * inp.otherUnitsKilled;
+      stats.hp += hp;
+      effects.push({ source: 'champion', name: 'Sion (Soul Furnace)', stacks: td + inp.largeUnits + inp.otherUnitsKilled, maxStacks: null, summary: `+${f1(hp)} max health`, modelled: true, approx: false });
       break;
     }
     case 'Swain': {
@@ -440,5 +642,5 @@ export function stackStats(
     default: break;
   }
 
-  return { stats, effects, bonusAdPercent };
+  return { stats, effects, bonusAdPercent, armorPercent, magicResistPercent, healthPercent };
 }

@@ -38,7 +38,7 @@ support it.
 3. Calculation (`src/engine/build.ts`):
    - champion stats at level → `championStatsAtLevel(champion, level)`
    - item stats summed → `sumItemStats(items)`
-   - rune stat shards → `shardStats(...)` and flat stat runes (Revitalize) → `flatRuneStats(...)` (see `runes.md`); other runes are display-only
+   - rune stat shards → `shardStats(...)`, flat stat runes (Revitalize) → `flatRuneStats(...)` and permanent rune effects (Transcendence, Celerity, Jack of All Trades) → `permanentRuneStats(...)` (see `runes.md`); situational runes are in the stacks step; other runes are display-only
    - final = champion + items + rune shards, with attack speed handled as percentage bonus and
      percentage move speed applied after flat move speed:
      `MS = softCap((baseMS + flatMS) × (1 + percentMS))` with the soft caps from `src/engine/moveSpeed.ts` (raw ≤ 415 → raw; 415–490 → 415 + (raw−415)×0.8; > 490 → 475 + (raw−490)×0.5; the raw value is shown when capped); regen = `baseRegen × (1 + baseRegenPercent) + flatRegen`
@@ -127,4 +127,4 @@ pick. The elixir slot is not affected. Each setup (you and every enemy) is check
 
 ## Not included yet
 
-Item passives not listed in `item-effects.md`, numeric rune effects other than stat shards and the stacking runes in `stacks.md` — see `TODO.md`.
+Item passives not listed in `item-effects.md`, and fight-only rune effects (damage, heals, shields; see `runes.md` and `BADIDEAS.md`) — see `TODO.md`.

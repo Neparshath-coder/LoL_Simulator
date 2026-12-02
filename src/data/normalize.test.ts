@@ -111,7 +111,7 @@ describe('normalizeRuneTrees', () => {
   const rune = (id: number, name: string) => ({ id, key: name, icon: `i/${name}.png`, name, shortDesc: `s ${name}`, longDesc: `l ${name}` });
   const tree = (id: number, name: string, slots: unknown) => ({ id, key: name, icon: `t/${name}.png`, name, slots });
 
-  it('keeps file order and maps every field', () => {
+  it('maps every field', () => {
     const trees = normalizeRuneTrees([
       tree(8000, 'Precision', [{ runes: [rune(1, 'A'), rune(2, 'B')] }, { runes: [rune(3, 'C')] }]),
       tree(8100, 'Domination', [{ runes: [rune(4, 'D')] }]),
@@ -120,6 +120,18 @@ describe('normalizeRuneTrees', () => {
     expect(trees[0].slots.map((s) => s.map((r) => r.id))).toEqual([[1, 2], [3]]);
     expect(trees[0].slots[0][0]).toEqual({ id: 1, key: 'A', icon: 'i/A.png', name: 'A', shortDesc: 's A', longDesc: 'l A' });
     expect(trees[0].icon).toBe('t/Precision.png');
+  });
+
+  it('sorts into the in-game order with unknown trees last', () => {
+    const trees = normalizeRuneTrees([
+      tree(8100, 'Domination', []),
+      tree(8300, 'Inspiration', []),
+      tree(1, 'Mystery', []),
+      tree(8000, 'Precision', []),
+      tree(8400, 'Resolve', []),
+      tree(8200, 'Sorcery', []),
+    ]);
+    expect(trees.map((t) => t.name)).toEqual(['Precision', 'Domination', 'Sorcery', 'Resolve', 'Inspiration', 'Mystery']);
   });
 
   it('skips malformed trees, slots and runes', () => {

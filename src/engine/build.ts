@@ -5,10 +5,11 @@ import {
   applyEffects, applyLate, computeShields, cooldownReduction, effectLines, emptyItemEffectInputs, isMelee, resolveEffects, shieldTotal,
   type EffectContext, type ExtraStats, type ItemEffectInputs, type ItemEffectLine, type ShieldLine,
 } from './itemEffects';
-import { applyMoveSpeedSoftCap } from './moveSpeed';
+import { applyMoveSpeedSoftCap, moveSpeedBeforeCaps } from './moveSpeed';
+import { permanentRuneStats, type RuneEffectNote } from './runeEffects';
 import { maxLevelForRole, roleStats } from './roles';
 import { sumItemStats, totalGold } from './items';
-import { adaptiveType, emptyRunePage, flatRuneStats, shardStats, type RunePage } from './runes';
+import { FALLBACK_SHARD_VALUES, adaptiveType, emptyRunePage, flatRuneStats, shardStats, type RunePage, type ShardValues } from './runes';
 import { stackStats, type StackEffectLine, type StackInputs } from './stacks';
 import { STAT_KEYS, addStats, emptyStats } from './stats';
 
@@ -36,6 +37,10 @@ export interface BuildResult {
   stacks: StatBlock;
   /** Active stack effects, for display. */
   stackEffects: StackEffectLine[];
+  /** Notes of the unconditional runes (Transcendence, Celerity, Jack of All Trades), for display. */
+  runeNotes: RuneEffectNote[];
+  /** Jack of All Trades stack count, null without the rune. */
+  jackStacks: number | null;
   /** Role quest reward stats (all zero without a role / without stat rewards). */
   role: StatBlock;
   /**
@@ -84,6 +89,8 @@ export interface RoleArg {
   midBonusPercent: number | null;
   /** Jungle: standing in the jungle / river. */
   inJungle: boolean;
+  /** Role quest completed (default true). Without it there is no level 20 for Top, no Mid bonus and no Jungle move speed. */
+  questCompleted?: boolean;
 }
 
 export function calculateBuild(
@@ -94,14 +101,25 @@ export function calculateBuild(
   stacksArg?: StacksArg,
   roleArg?: RoleArg,
   itemEffectInputs?: ItemEffectInputs,
+  shardValues: ShardValues = FALLBACK_SHARD_VALUES,
 ): BuildResult {
   const role: Role = roleArg?.role ?? 'none';
-  const lvl = clampLevel(level, maxLevelForRole(role));
+  const lvl = clampLevel(level, maxLevelForRole(role, roleArg?.questCompleted ?? true));
   const base = championStatsAtLevel(champion, lvl);
   const itemStats = sumItemStats(items);
   const adaptive = adaptiveType(champion, itemStats);
-  const fromRunes = runePage ? shardStats(runePage.shardIds, lvl, adaptive) : emptyStats();
-  if (runePage && stacksArg) Object.assign(fromRunes, addStats(fromRunes, flatRuneStats(runePage, stacksArg.runeTrees)));
+  const fromRunes = runePage ? shardStats(runePage.shardIds, lvl, adaptive, shardValues) : emptyStats();
+  let runeNotes: RuneEffectNote[] = [];
+  let jackStacks: number | null = null;
+  let moveSpeedEffectiveness = 0;
+  if (runePage && stacksArg) {
+    Object.assign(fromRunes, addStats(fromRunes, flatRuneStats(runePage, stacksArg.runeTrees)));
+    const perm = permanentRuneStats(runePage, stacksArg.runeTrees, lvl, itemStats, adaptive);
+    Object.assign(fromRunes, addStats(fromRunes, perm.stats));
+    runeNotes = perm.notes;
+    jackStacks = perm.jackStacks;
+    moveSpeedEffectiveness = perm.moveSpeedBonusEffectiveness;
+  }
   const fromStacks = emptyStats();
   let stackEffects: StackEffectLine[] = [];
   if (stacksArg) {
@@ -111,6 +129,10 @@ export function calculateBuild(
     // Rengar: % of all other bonus AD (items + runes + stacks).
     const bonusAd = itemStats.attackDamage + fromRunes.attackDamage + fromStacks.attackDamage;
     fromStacks.attackDamage += bonusAd * r.bonusAdPercent;
+    // Conditioning / Overgrowth: % of the total armor, magic resist and max health (items + runes + stacks, role and item passives excluded).
+    fromStacks.armor += (base.armor + itemStats.armor + fromRunes.armor + fromStacks.armor) * r.armorPercent;
+    fromStacks.magicResist += (base.magicResist + itemStats.magicResist + fromRunes.magicResist + fromStacks.magicResist) * r.magicResistPercent;
+    fromStacks.hp += (base.hp + itemStats.hp + fromRunes.hp + fromStacks.hp) * r.healthPercent;
   }
 
   const effectCtx: EffectContext = {
@@ -133,11 +155,14 @@ export function calculateBuild(
           totalAp: total0.abilityPower,
           inJungle: roleArg.inJungle,
           outOfCombat: !!stacksArg?.inputs.outOfCombat,
-        })
+        }, roleArg.questCompleted ?? true)
       : emptyStats();
-    const moveSpeedUncapped =
-      (base.moveSpeed + fromItems.moveSpeed + fromRunes.moveSpeed + fromStacks.moveSpeed + fromRole.moveSpeed) *
-      (1 + fromItems.moveSpeedPercent + fromRunes.moveSpeedPercent + fromStacks.moveSpeedPercent + fromRole.moveSpeedPercent);
+    const moveSpeedUncapped = moveSpeedBeforeCaps(
+      base.moveSpeed,
+      fromItems.moveSpeed + fromRunes.moveSpeed + fromStacks.moveSpeed + fromRole.moveSpeed,
+      fromItems.moveSpeedPercent + fromRunes.moveSpeedPercent + fromStacks.moveSpeedPercent + fromRole.moveSpeedPercent,
+      moveSpeedEffectiveness,
+    );
     const moveSpeed = applyMoveSpeedSoftCap(moveSpeedUncapped);
     // Swiftmarch (from the final move speed), then Rabadon's (total AP, last).
     const late = applyLate(resolved, { moveSpeed, totalAp: total0.abilityPower + fromRole.abilityPower });
@@ -177,6 +202,8 @@ export function calculateBuild(
     runes: fromRunes,
     stacks: fromStacks,
     stackEffects,
+    runeNotes,
+    jackStacks,
     role: normal.fromRole,
     total: normal.total,
     moveSpeedUncapped: normal.moveSpeedUncapped,

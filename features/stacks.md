@@ -25,10 +25,22 @@ interface StackInputs {
   outOfCombat: boolean; // for out-of-combat effects (Relentless Hunter)
   minutes: number;      // game time in whole minutes, 0 – MAX_GAME_MINUTES (90) (Gathering Storm)
   runeStacks: Record<number, number>; // rune id -> current stacks (own slider per rune)
+  aboveHealthThreshold: boolean; // Absolute Focus (default true)
+  inRiver: boolean;              // Waterwalking
+  crowdControlled: boolean;      // Unflinching
+  minionsAbsorbed: number;       // Overgrowth, 0 – MAX_ABSORBED (9999)
+  deaths: number;                // 0 – 999 (Glory lost on death)
+  hubrisBuffActive: boolean;     // Hubris 90 s AD buff (default true)
+  veigarSpellHits: number;       // Veigar: enemy champions hit by abilities, 0 – 9999
+  epicMonsters: number;          // Bel'Veth, 0 – 999
+  largeUnits: number;            // Bel'Veth and Sion: large monsters / large minions, 0 – 9999
+  otherUnitsKilled: number;      // Sion: other minions / monsters, 0 – MAX_OTHER_UNITS (99999)
 }
 ```
 
-`emptyStackInputs()` sets everything to 0 / false. Values are clamped: inputs below 0 count
+`emptyStackInputs()` sets everything to 0 / false, except `aboveHealthThreshold` (true).
+Saved inputs from older versions lack the new fields; `sanitizeStackInputs` fills them in
+(a missing `aboveHealthThreshold` or `hubrisBuffActive` counts as true). Values are clamped: inputs below 0 count
 as 0, fractions are floored, and each effect caps at its own maximum.
 
 Derived counts:
@@ -38,7 +50,10 @@ Derived counts:
   enemy champion until all 5 are counted, which is the best case. It is an approximation,
   because the real value depends on who was killed.
 
-Deaths are **not** modelled. Glory lost on death is ignored; see `TODO.md`.
+**Deaths** only change Glory (Dark Seal, Mejai's). The order of kills and deaths is unknown,
+so all deaths are assumed to come after the takedowns:
+`Glory = max(0, min(max, gained) − lossPerDeath × deaths)`. With deaths > 0 the line is
+marked **approx.** The Hubris buff, which a death removes, has its own checkbox instead.
 
 ## Effects
 
@@ -78,6 +93,25 @@ Runes are identified by their Data Dragon `key`.
 - The **Game time** slider (0–90 min) is always shown, because later time-based effects can
   use it too.
 
+### Situational stat runes (read the condition inputs; values from `longDesc`)
+
+`conditionInputsNeeded(page, trees)` says which inputs the chosen runes need; the panel
+shows only those.
+
+| Rune (key) | Input | Effect |
+|---|---|---|
+| Absolute Focus (`AbsoluteFocus`) | **Above P % health** checkbox (default on; P = 70, read from the text) | adaptive 3 → 30 AP (1.8 → 18 AD) by level, linear, **approx.**; levels 19–20 use the level-18 value. 0 when the box is off |
+| Conditioning (`Conditioning`) | Game time | from 12 min: +8 armor and magic resist, then +3 % of **total** armor and magic resist |
+| Waterwalking (`Waterwalking`) | **In the river** checkbox | +10 move speed and adaptive 13 → 30 AP by level (AD = AP × 0.6) |
+| Unflinching (`Unflinching`) | **Crowd controlled** checkbox | +10 armor and magic resist |
+| Overgrowth (`Overgrowth`) | **Minions / monsters absorbed** number | +3 health per full 8 absorbed; at 120 absorbed, +3.5 % max health |
+| Manaflow Band (`ManaflowBand`) | own slider 0 – 10 | +25 max mana per stack |
+| Biscuit Delivery (`BiscuitDelivery`) | Game time | min(3, floor(minutes / 2)) biscuits, +30 max health each; assumes every biscuit is eaten |
+
+**Order of the percent effects**: Conditioning's % armor / magic resist and Overgrowth's %
+max health are applied **last** in `calculateBuild`, after Rengar's bonus AD %, on the total
+of base + items + runes + stacks. The extra amount is added to the **From stacks** column.
+
 ### Kill-based runes (read the kill input; values from `longDesc`)
 
 | Rune | Text that is read | Stacks | Effect |
@@ -92,10 +126,10 @@ Treasure Hunter (gold) does not change stats and is not listed.
 
 | Item (id) | Read from the text | Constants (not in the text) | Effect |
 |---|---|---|---|
-| Dark Seal (1082) | `Gain P Ability Power per Glory`, `up to M` | 2 Glory per kill, 1 per assist | Glory = min(M, 2·kills + assists); +P AP per Glory |
-| Mejai's Soulstealer (3041) | `Gain P Ability Power per Glory`, `up to M`, `Q% Move Speed at T or higher Glory` | 4 Glory per kill, 2 per assist | Glory = min(M, 4·kills + 2·assists); +P AP per Glory; +Q % move speed when Glory ≥ T |
+| Dark Seal (1082) | `Gain P Ability Power per Glory`, `up to M`, `L Glory is lost on death` (5) | 2 Glory per kill, 1 per assist | Glory = max(0, min(M, 2·kills + assists) − L·deaths); +P AP per Glory |
+| Mejai's Soulstealer (3041) | `Gain P Ability Power per Glory`, `up to M`, `Q% Move Speed at T or higher Glory`, `L Glory is lost on death` (10) | 4 Glory per kill, 2 per assist | Glory = max(0, min(M, 4·kills + 2·assists) − L·deaths); +P AP per Glory; +Q % move speed when Glory ≥ T (after the loss) |
 | Gluttonous Greaves (3008), Immortal Path (3168) | `Gain V% Omnivamp on Champion takedown, stacking up to N times` | none | +V % omnivamp × min(N, takedowns) |
-| Hubris (6697) | none: the Data Dragon text has empty number placeholders | base 15 AD melee / 10 ranged, +3 melee / +2 ranged per stack | stacks = takedowns; AD = base + per-stack × takedowns, only when takedowns ≥ 1. **Assumes the 90 s buff is active** right now. |
+| Hubris (6697) | none: the Data Dragon text has empty number placeholders | base 15 AD melee / 10 ranged, +3 melee / +2 ranged per stack | stacks = takedowns; AD = base + per-stack × takedowns, only when takedowns ≥ 1 and the **Hubris buff active** checkbox (default on) is set; off = 0 AD (a death or 90 s without a takedown removes the buff, the stacks stay). |
 
 - Only one Glory item can be owned. If both Dark Seal and Mejai's are in the build, only
   Mejai's counts.
@@ -110,13 +144,14 @@ these passives, update the constant and this table.
 
 | Champion (id) | Stacks | Effect | Notes |
 |---|---|---|---|
-| Rengar (`Rengar`) | trophies = `uniqueTakedowns` (max 5) | +(trophies + 1)² % of **bonus AD** (1 % at 0 trophies … 36 % at 5) | The wiki only gives "1 % – 36 % based on trophies"; the (n+1)² steps are an **approximation**. The % applies to all other bonus AD (items, runes, other stacks), and is added last. |
-| Veigar (`Veigar`) | 5 per takedown | +1 AP per stack | No cap. Stacks from hitting champions with spells are not counted. |
-| Bel'Veth (`Belveth`) | 2 per takedown | +(0.1 % → 2 %, by level, linear, **approx.**) bonus attack speed per stack | Stacks from large minions and monsters are not counted. |
+| Rengar (`Rengar`) | trophies = `uniqueTakedowns` (max 5) | +(trophies + 1)² % of **bonus AD** (1 % at 0 trophies … 36 % at 5) | The wiki only gives "1 % – 36 % based on trophies" and the Community Dragon bin has no per-trophy table; the (n+1)² steps are an **approximation**. The % applies to all other bonus AD (items, runes, other stacks), and is added last. |
+| Veigar (`Veigar`) | spell hits + 5 per takedown | +1 AP per stack | No cap. Spell hits = the **Enemy champions hit by abilities** input. |
+| Bel'Veth (`Belveth`) | 2 per takedown + 2 per epic monster + 1 per large monster / large minion | bonus attack speed per stack: 0.1 % at level 1, then +0.05 % per level for levels 2–5, +0.10 % for 6–10, +0.15 % from 11 (0.3 % at 5, 0.8 % at 10, 2.0 % at 18, and the level-18 value at 19–20; `belvethAttackSpeedPerStack(level)`) | Values from the Community Dragon bin `Characters/Belveth/Spells/BelvethPassiveAbility/BelvethPassive` (`ChampionStacks` 2, `MonsterStacks` 1, `ASPerStackLevel1Value` 0.1, bonus per level 0.05 / 0.10 / 0.15 from levels 2 / 6 / 11). How the bonuses combine is inferred; this reading matches the wiki's 2 % at 18. Epic = 2 stacks is from the wiki. |
+| Sion (`Sion`) | — | +15 max health per champion takedown and per large minion / large monster, +4 per other unit killed | Values from the Community Dragon bin `Characters/Sion/Spells/SionWAbility/SionW` (`HPPerChampKill` 15, `HPPerLargeKill` 15, `HPPerKill` 4). |
 | Swain (`Swain`) | 1 Soul Fragment per takedown | +15 health per fragment | In game, fragments drop from any enemy champion death nearby; using takedowns is an **approximation**. |
 
 Researched and **excluded**: Kindred (marks), Cho'Gath (Feast kills), Nasus (Q kills),
-Thresh (soul pickup), Senna (marks and wraiths), Sion (unverified, see `TODO.md`), and Pyke,
+Thresh (soul pickup), Senna (marks and wraiths), and Pyke,
 Kayn, Smolder, Aurelion Sol, Kog'Maw, Akshan, Briar, Ambessa and Naafiri, which have no
 stats from kills.
 
@@ -144,8 +179,16 @@ stats from kills.
 
 - A **Stacks** panel on the build calculator, below the rune page:
   - A **Game time** slider (0 – 90 min, step 1) labelled with the minutes.
-  - Number inputs for **Kills** and **Assists** (min 0, step 1), and a checkbox
+  - Number inputs for **Kills**, **Deaths** and **Assists** (min 0, step 1), and a checkbox
     **Out of combat**.
+  - Only when the rune page needs them: **Above 70 % health**, **In the river** and
+    **Crowd controlled** checkboxes and a **Minions / monsters absorbed** number input.
+  - Only when the build needs them (`buildInputsNeeded(champion, items)`): **Hubris buff
+    active** (Hubris), **Enemy champions hit by abilities** (Veigar), **Epic monsters**
+    (Bel'Veth), **Large monsters / large minions** (Bel'Veth or Sion, shown once) and
+    **Other minions / monsters killed** (Sion).
+  - On/off effects (Absolute Focus, Conditioning, Waterwalking, Unflinching) show "active" or
+    "inactive" instead of a stack count.
   - One slider per stackable rune on the rune page (label: rune name and `n / max`).
   - A list of the active effects (`StackEffectLine`): name, stacks and summary. Lines that
     are not modelled are shown greyed, with "(not modelled)". Approximations are marked
@@ -161,9 +204,5 @@ stats from kills.
 
 ## Not included yet
 
-- Deaths (Glory lost on death, Hubris buff removed).
-- Conditional runes (Absolute Focus above 70 % HP),
-  and damage-only stacks (Dark Harvest souls).
-- Sion's Soul Furnace (values unverified), Veigar's spell-hit stacks, and Bel'Veth's
-  monster stacks.
-- Exact Rengar and Bel'Veth scaling tables.
+- Damage-only stacks (Dark Harvest souls).
+- An exact Rengar trophy table (no source has one).

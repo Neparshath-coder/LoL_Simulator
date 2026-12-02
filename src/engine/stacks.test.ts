@@ -37,8 +37,8 @@ describe('parsers', () => {
     expect(storm?.[0]).toEqual({ minutes: 10, ap: 8, ad: 5 });
     expect(storm?.[5]).toEqual({ minutes: 60, ap: 168, ad: 101 });
     expect(parseGrislyMementos(GRISLY)).toEqual({ maxStacks: 18, hastePerStack: 6 });
-    expect(parseGlory(DARK_SEAL)).toEqual({ apPerGlory: 4, maxGlory: 10, moveSpeedPercent: 0, moveSpeedAtGlory: 0 });
-    expect(parseGlory(MEJAI)).toEqual({ apPerGlory: 5, maxGlory: 25, moveSpeedPercent: 0.1, moveSpeedAtGlory: 10 });
+    expect(parseGlory(DARK_SEAL)).toEqual({ apPerGlory: 4, maxGlory: 10, moveSpeedPercent: 0, moveSpeedAtGlory: 0, lossPerDeath: 5 });
+    expect(parseGlory(MEJAI)).toEqual({ apPerGlory: 5, maxGlory: 25, moveSpeedPercent: 0.1, moveSpeedAtGlory: 10, lossPerDeath: 10 });
     expect(parseOmnivampStacks(GREAVES)).toEqual({ perStack: 0.006, maxStacks: 10 });
   });
 
@@ -55,8 +55,8 @@ describe('parsers', () => {
 
 describe('inputs', () => {
   it('sanitises and derives takedowns', () => {
-    const s = sanitizeStackInputs({ kills: -3, assists: 2.9, outOfCombat: true, minutes: 12.7, runeStacks: { 1: -1, 2: 3.7 } });
-    expect(s).toEqual({ kills: 0, assists: 2, outOfCombat: true, minutes: 12, runeStacks: { 1: 0, 2: 3 } });
+    const s = sanitizeStackInputs({ ...emptyStackInputs(), kills: -3, assists: 2.9, outOfCombat: true, minutes: 12.7, runeStacks: { 1: -1, 2: 3.7 } });
+    expect(s).toEqual({ kills: 0, assists: 2, outOfCombat: true, minutes: 12, runeStacks: { 1: 0, 2: 3 }, aboveHealthThreshold: true, inRiver: false, crowdControlled: false, minionsAbsorbed: 0, deaths: 0, hubrisBuffActive: true, veigarSpellHits: 0, epicMonsters: 0, largeUnits: 0, otherUnitsKilled: 0 });
     expect(sanitizeStackInputs({ ...emptyStackInputs(), minutes: 500 }).minutes).toBe(90);
     expect(sanitizeStackInputs({ ...emptyStackInputs(), minutes: -3 }).minutes).toBe(0);
     expect(sanitizeStackInputs({ ...emptyStackInputs(), minutes: NaN }).minutes).toBe(0);
@@ -296,7 +296,7 @@ describe('extra coverage', () => {
     calculateBuild(c, 1, items, p, { inputs: i, runeTrees: trees });
 
   it('caps kills and assists at 999', () => {
-    const s = sanitizeStackInputs({ kills: 1e9, assists: Infinity, outOfCombat: false, minutes: 0, runeStacks: {} });
+    const s = sanitizeStackInputs({ ...emptyStackInputs(), kills: 1e9, assists: Infinity, outOfCombat: false, minutes: 0, runeStacks: {} });
     expect(s.kills).toBe(999);
     expect(s.assists).toBe(0);
     const r = run({ ...testChampion, id: 'Veigar' }, 1, [], emptyRunePage(), inputs({ kills: 1e12 }));
@@ -359,7 +359,7 @@ describe('extra coverage', () => {
 
   it('NaN and Infinity inputs give finite stats', () => {
     const p = page({ keystoneId: 1, primaryRuneIds: [3, null, null] });
-    const bad = { kills: NaN, assists: Infinity, outOfCombat: true, minutes: NaN, runeStacks: { 1: NaN, 3: Infinity } } as StackInputs;
+    const bad = { ...emptyStackInputs(), kills: NaN, assists: Infinity, outOfCombat: true, minutes: NaN, runeStacks: { 1: NaN, 3: Infinity } } as StackInputs;
     const r = run({ ...testChampion, id: 'Veigar' }, 5, [], p, bad);
     for (const v of Object.values(r.stats)) expect(Number.isFinite(v)).toBe(true);
   });

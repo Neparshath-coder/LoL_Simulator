@@ -16,14 +16,14 @@ const trees = [tree(1), tree(2), tree(3)];
 // tree 1 ids: keystones 101,102; row1 111,112; row2 121,122; row3 131,132
 
 describe('healthScalingAt', () => {
-  it('is 10 at level 1 and 200 at level 18, linear between', () => {
+  it('is 10 at level 1 and 180 at level 18, linear between', () => {
     expect(healthScalingAt(1)).toBe(10);
-    expect(healthScalingAt(18)).toBe(200);
-    expect(healthScalingAt(10)).toBeCloseTo(10 + (190 * 9) / 17);
+    expect(healthScalingAt(18)).toBe(180);
+    expect(healthScalingAt(10)).toBeCloseTo(10 + (170 * 9) / 17);
   });
   it('clamps the level', () => {
     expect(healthScalingAt(0)).toBe(10);
-    expect(healthScalingAt(30)).toBe(200);
+    expect(healthScalingAt(30)).toBe(180);
   });
 });
 
@@ -58,7 +58,7 @@ describe('shardAmountText', () => {
   });
   it('gives generic text without an adaptive type', () => {
     expect(shardAmountText('adaptive', 5, null)).toEqual({ text: '+5.4 AD or +9 AP', kind: 'adaptive' });
-    expect(shardAmountText('healthScaling', 5, null)).toEqual({ text: '+10 – 200 Health based on level', kind: 'health' });
+    expect(shardAmountText('healthScaling', 5, null)).toEqual({ text: '+10 – 180 Health based on level', kind: 'health' });
     expect(shardAmountText('health', 5, null)).toEqual({ text: '+65 Health', kind: 'health' });
   });
   it('returns null for unknown ids', () => {
@@ -101,11 +101,11 @@ describe('shardStats', () => {
   });
   it('scales health scaling by level (level 1 and 18)', () => {
     expect(shardStats([null, 'healthScaling', null], 1, 'ad').hp).toBe(10);
-    expect(shardStats([null, 'healthScaling', null], 18, 'ad').hp).toBe(200);
-    expect(shardStats([null, 'healthScaling', 'healthScaling'], 18, 'ad').hp).toBe(400);
+    expect(shardStats([null, 'healthScaling', null], 18, 'ad').hp).toBe(180);
+    expect(shardStats([null, 'healthScaling', 'healthScaling'], 18, 'ad').hp).toBe(360);
   });
   it('resolves adaptive to AD or AP, and two adaptive shards stack', () => {
-    expect(shardStats(['adaptive', null, null], 1, 'ad')).toMatchObject({ attackDamage: 5.4, abilityPower: 0 });
+    expect(shardStats(['adaptive', null, null], 1, 'ad').attackDamage).toBe(5.4);
     expect(shardStats(['adaptive', null, null], 1, 'ap')).toMatchObject({ attackDamage: 0, abilityPower: 9 });
     expect(shardStats(['adaptive', 'adaptive', null], 1, 'ap').abilityPower).toBe(18);
     expect(shardStats(['adaptive', 'adaptive', null], 1, 'ad').attackDamage).toBeCloseTo(10.8);

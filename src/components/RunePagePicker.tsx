@@ -1,8 +1,8 @@
 import { useState } from 'react';
 import { runeIconUrl } from '../data/api';
 import {
-  STAT_SHARDS, pickPrimaryRune, pickSecondaryRune, pickShard, plainText, setPrimaryTree, setSecondaryTree, shardAmountText,
-  type RunePage, type StatShard,
+  STAT_SHARDS, shardFromData, pickPrimaryRune, pickSecondaryRune, pickShard, plainText, setPrimaryTree, setSecondaryTree, shardAmountText,
+  type RunePage, type ShardData, type StatShard,
 } from '../engine/runes';
 import { statClass } from './statMeta';
 import { resolveRuneText, type RuneTextContext } from '../engine/runeText';
@@ -15,6 +15,8 @@ export interface RunePickerContext {
   base: StatBlock;
   /** Resolved adaptive type of the current build (same as the build calculation). */
   adaptive: 'ad' | 'ap';
+  /** Shard numbers and their source (Community Dragon; constant fallback while loading). Omitted = fallback constants. */
+  shardData?: ShardData;
 }
 
 interface Props {
@@ -51,12 +53,18 @@ function RuneTooltip({ rune, context, id }: { rune: Rune; context: RunePickerCon
   );
 }
 
+function shardSourceNote(shardId: string, data: ShardData): string {
+  if (data.source === 'fallback' || !shardFromData(shardId, data)) return 'Fallback value (Community Dragon data not loaded).';
+  return data.source === 'latest' ? 'Value from Community Dragon (latest; no data for this patch yet).' : 'Value from Community Dragon.';
+}
+
 function ShardTooltip({ shard, context, id }: { shard: StatShard; context: RunePickerContext | null; id: string }) {
-  const amount = shardAmountText(shard.id, context?.level ?? 1, context?.adaptive ?? null);
+  const amount = shardAmountText(shard.id, context?.level ?? 1, context?.adaptive ?? null, context?.shardData?.values);
   return (
     <div className="rune-tip" role="tooltip" id={id}>
       <strong className="rune-tip-name">{shard.name}</strong>
       {amount && <p className={statClass(amount.kind)}>{amount.text}</p>}
+      {context?.shardData && <p className="muted small">{shardSourceNote(shard.id, context.shardData)}</p>}
     </div>
   );
 }
